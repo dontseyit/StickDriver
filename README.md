@@ -4,7 +4,7 @@ StickDriver is a versatile firmware base for the **M5Stack StickS3** that provi
 
 The app registry allows further app development using the framework. Settings for each app are stored in NVS, and the base builds the HELP pages from what each app declares.
 
-Apps are still being added; today it ships with the app launcher; the console and the system app as well as a game called DIVERS.
+Apps are still being added; today it ships with the app launcher; the console, the system app and a digital level called LEVEL, as well as a game called DIVERS.
 
 ## Hardware
 
