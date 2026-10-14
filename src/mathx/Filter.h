@@ -1,7 +1,7 @@
 #pragma once
 // -----------------------------------------------------------------------------
-//  Filtering helpers for slow, high-precision sensor readouts.
-//  Hardware-free: unit-testable on the host.
+//  Filters for slow, high-precision sensor readouts.
+//  The code makes no hardware calls and is unit-testable on the host.
 // -----------------------------------------------------------------------------
 #include "mathx/Vec3.h"
 
@@ -13,32 +13,28 @@ namespace sd {
 // -----------------------------------------------------------------------------
 //  AdaptiveVec3Filter
 //
-//  A plain exponential moving average has to choose between a steady reading
-//  and a responsive one. This does both, on the right evidence.
+//  An exponential moving average whose alpha rises with sustained movement.
+//  It smooths heavily at rest and follows a real reorientation quickly.
 //
-//  Judging "is this movement real?" from the newest sample fails. Ambient
-//  vibration, a desk in a building or a hand or a running machine, is real
-//  acceleration with large instantaneous peaks that average to nothing. Sample
-//  by sample it looks exactly like movement, so the filter speeds up and
-//  tracks the wobble it was meant to reject.
-//
-//  So deviation is measured against a short pre-average. Zero-mean vibration
-//  barely moves it; a genuine reorientation moves it within a few samples.
+//  Deviation is measured from a short pre-average of the input. Ambient
+//  vibration from a desk, a hand or a machine has large peaks with zero mean.
+//  It barely moves the pre-average, while a real reorientation moves it within
+//  a few samples. Measured from the newest sample, vibration looks like
+//  movement and the filter tracks it.
 //
 //    sitting on a shaking desk -> pre-average holds still -> heavy smoothing
-//    actually being tilted     -> pre-average follows     -> light smoothing
+//    being tilted              -> pre-average follows     -> light smoothing
 // -----------------------------------------------------------------------------
 class AdaptiveVec3Filter {
 public:
-    /// `deadbandG` is the sensor's own noise amplitude; `knee` is how many
-    /// multiples of it count as a real movement. `preAlpha` sets the length of
-    /// the vibration-rejecting pre-average: short enough to be invisible on a
-    /// real move, long enough to average out a wobble.
+    /// `deadbandG` is the sensor's noise amplitude in g. `knee` is the
+    /// deviation, in multiples of it, at which alpha reaches `alphaFast`.
+    /// `preAlpha` sets the pre-average length. Tune it to average out a wobble
+    /// without visibly delaying a real move.
     ///
-    /// The pre-average does the rejection, so the knee can be narrow. That
-    /// beats a wide knee with a short pre-average on settling time and
-    /// steadiness at once, because the pre-average separates vibration from
-    /// movement by frequency where the knee can only do it by amplitude.
+    /// The pre-average separates vibration from movement by frequency, so keep
+    /// the knee narrow. A wide knee with a short pre-average settles slower and
+    /// holds less steady.
     void configure(float alphaSlow, float alphaFast, float deadbandG,
                    float knee = 2.5f, float preAlpha = 0.12f) {
         _alphaSlow = alphaSlow;
@@ -58,18 +54,20 @@ public:
             return _state;
         }
 
-        // Stage 1: ride out zero-mean vibration. ~8 samples, so a real move is
-        // still through within a tenth of a second.
+        // The pre-average absorbs zero-mean vibration. At the default preAlpha
+        // it spans ~8 samples, and a real move passes within a tenth of a
+        // second.
         _pre += (sample - _pre) * _preAlpha;
 
-        // Stage 2: adapt on the sustained deviation, never the instantaneous one.
+        // Alpha follows the pre-average's deviation, so only sustained movement
+        // speeds the filter up.
         const float dev  = (_pre - _state).norm();
         const float span = _deadband * _knee;
         float       t    = (span > 0.0f) ? (dev / span) : 1.0f;
         if (t > 1.0f) t = 1.0f;
 
-        // Quartic ease-in. A cubic lifts alpha noticeably at a third of full
-        // scale, which is exactly where noise and vibration live.
+        // The quartic ease-in keeps alpha low at a third of full scale, where
+        // noise and vibration sit. A cubic lifts alpha noticeably there.
         const float t2 = t * t;
         const float a  = _alphaSlow + (_alphaFast - _alphaSlow) * (t2 * t2);
         _state += (_pre - _state) * a;
@@ -79,8 +77,8 @@ public:
     const Vec3& value() const { return _state; }
     bool        primed() const { return _primed; }
 
-    /// Time constant in seconds at rest, given a sample rate. For checking a
-    /// preset against the rate it will actually see.
+    /// Returns the time constant at rest, in seconds, for a sample rate. Use it
+    /// to check a preset against the rate it will run at.
     float restTauSeconds(float sampleHz) const {
         return (sampleHz > 0.0f && _alphaSlow > 0.0f) ? 1.0f / (sampleHz * _alphaSlow)
                                                       : 0.0f;
@@ -101,18 +99,18 @@ private:
 //  StabilityDetector
 //
 //  Tracks the peak-to-peak angular spread of the gravity vector over a sliding
-//  window. Once the device is put down and has stopped ringing the spread
-//  collapses, so the reading can be called trustworthy and quoted to an extra
-//  digit, the window mean having averaged the noise down.
+//  window. When the device is put down and stops vibrating, the spread drops
+//  below the threshold and the reading becomes stable. A stable reading is
+//  quoted from the window mean to one extra digit.
 // -----------------------------------------------------------------------------
 template <size_t N>
 class StabilityDetector {
 public:
-    /// `thresholdDeg` is the peak-to-peak spread below which a reading is
-    /// stable. `releaseFactor` is how much worse it must get before that is
-    /// withdrawn: without it the flag chatters on the boundary, and since a
-    /// stable reading is quoted from the window mean and an unstable one live,
-    /// every chatter is a visible jump.
+    /// `thresholdDeg` is the peak-to-peak spread below which a reading becomes
+    /// stable. Stability ends when the spread exceeds `thresholdDeg` times
+    /// `releaseFactor`. Keep the factor above 1, or the flag toggles on the
+    /// boundary and the display jumps between the window mean and the live
+    /// value.
     void configure(float thresholdDeg, float releaseFactor = 1.8f) {
         _threshold = thresholdDeg;
         _release   = thresholdDeg * releaseFactor;
@@ -137,13 +135,13 @@ public:
     bool  stable() const    { return _stable; }
     float spreadDeg() const { return _spread; }
 
-    /// Mean of the window, re-normalised. Averaging N samples cuts the noise by
-    /// sqrt(N), which is where the extra decimal comes from.
+    /// Returns the window mean, re-normalised. Averaging N samples cuts the
+    /// noise by sqrt(N) and gives the extra decimal.
     const Vec3& mean() const { return _mean; }
 
 private:
-    /// Computed once per sample, not per query: callers ask several times a
-    /// frame and this is an O(N) trigonometric loop.
+    /// Runs once per pushed sample. It is an O(N) trigonometric loop, and
+    /// callers query the results several times a frame.
     void recompute() {
         if (_count == 0) return;
 
@@ -180,16 +178,16 @@ private:
 // -----------------------------------------------------------------------------
 //  SteadyReadout
 //
-//  Quantises a value to its displayed resolution and refuses to move to a
-//  neighbouring step until the input has genuinely crossed into it. A last
-//  digit that flickers reads as a twitchy instrument even when the measurement
-//  is sound, and suppressing a change smaller than the shown resolution costs
-//  no accuracy.
+//  Quantises a value to its displayed resolution. The shown value changes only
+//  when the input moves further from it than the hysteresis. This stops the
+//  last digit from flickering and costs no accuracy, because the suppressed
+//  changes are smaller than the shown resolution.
 // -----------------------------------------------------------------------------
 class SteadyReadout {
 public:
-    /// `step` is the displayed resolution; `hysteresis` is the fraction of a
-    /// step the input must overshoot before the display follows.
+    /// `step` is the displayed resolution. `hysteresis` is the fraction of a
+    /// step the input must move from the shown value before the display
+    /// follows.
     void configure(float step, float hysteresis = 0.80f) {
         if (step > 0.0f) _step = step;
         _hyst = _step * hysteresis;

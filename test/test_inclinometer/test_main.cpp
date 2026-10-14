@@ -1,9 +1,7 @@
 // -----------------------------------------------------------------------------
 //  Host-side tests for the inclinometer maths.  `pio test -e native`
 //
-//  The accuracy claims in LevelApp.h are testable, and an instrument whose
-//  maths is only ever validated by eyeballing a screen is one nobody should
-//  trust.
+//  These tests check the accuracy claims in LevelApp.h.
 // -----------------------------------------------------------------------------
 #include <unity.h>
 
@@ -29,7 +27,7 @@ Vec3 poseFlat(float pitchDeg, float rollDeg) {
     return g;
 }
 
-/// A sensor with a bias and a scale error, as the real part has.
+/// Applies a bias and a scale error to `truth`, as the real part has.
 Vec3 imperfect(const Vec3& truth, const Vec3& bias, const Vec3& gain) {
     return truth.scaled(gain) + bias;
 }
@@ -39,7 +37,7 @@ Vec3 imperfect(const Vec3& truth, const Vec3& bias, const Vec3& gain) {
 // -----------------------------------------------------------------------------
 void test_axis_elevation_is_exact() {
     // The elevation of an axis is exactly asin of that component at any
-    // attitude, not merely for small angles.
+    // attitude, including large angles.
     for (float deg = -80.0f; deg <= 80.0f; deg += 7.0f) {
         const Vec3 g = poseFlat(deg, 0.0f);
         TEST_ASSERT_FLOAT_WITHIN(1e-3f, deg, axisElevationDeg(g, 0));
@@ -48,8 +46,7 @@ void test_axis_elevation_is_exact() {
 }
 
 void test_axes_are_independent() {
-    // Tilting one axis must not move the other's reading: the property that
-    // makes a two-axis bubble honest.
+    // Each axis reads its own tilt, unaffected by tilt on the other axis.
     const Vec3 g = poseFlat(12.0f, -30.0f);
     TEST_ASSERT_FLOAT_WITHIN(2e-3f, 12.0f, axisElevationDeg(g, 0));
     TEST_ASSERT_FLOAT_WITHIN(2e-3f, -30.0f, axisElevationDeg(g, 1));
@@ -75,7 +72,7 @@ void test_flip_calibration_recovers_bias_and_gain() {
         TEST_ASSERT_FLOAT_WITHIN(1e-4f, gain[i], cal.gain[i]);
     }
 
-    // And the calibration must actually fix an arbitrary attitude.
+    // The calibration also corrects an arbitrary attitude.
     const Vec3 truth = poseFlat(6.5f, -3.25f);
     const Vec3 fixed = cal.apply(imperfect(truth, bias, gain)).normalized();
     TEST_ASSERT_FLOAT_WITHIN(0.01f, 6.5f, axisElevationDeg(fixed, 0));
@@ -83,8 +80,8 @@ void test_flip_calibration_recovers_bias_and_gain() {
 }
 
 void test_flip_calibration_rejects_bad_poses() {
-    // Two captures that were not 180 deg apart give a nonsense gain; the axis
-    // must be left untouched rather than poisoned.
+    // Two captures that are not 180 deg apart give a nonsense gain. The axis
+    // stays invalid and keeps a gain of 1.
     AxisCal cal;
     cal.applyFlipPair(2, {0, 0, 1.0f}, {0, 0, 0.6f});
     TEST_ASSERT_FALSE(cal.axisValid(2));
@@ -93,17 +90,16 @@ void test_flip_calibration_rejects_bad_poses() {
 
 // -----------------------------------------------------------------------------
 void test_reversal_separates_instrument_error_from_surface() {
-    // A 0.8 deg instrument error on a surface that itself slopes 0.5 deg. The
-    // point of the method is telling the two apart without a surface known to
-    // be level.
+    // The instrument errs by 0.8 deg on X, and the surface slopes 0.5 deg.
+    // Reversal separates the two without a surface known to be level.
     const float instX = 0.80f, instY = -0.35f;
     const float surfX = 0.50f, surfY = 0.20f;
 
     ReversalCalibration rev;
     rev.begin(Face{2, 1.0f});
 
-    // Pose 1: instrument error and surface slope add.
-    // Pose 2: spun 180 deg, so the surface reverses and the error does not.
+    // In pose 1 the instrument error and the surface slope add. Pose 2 is spun
+    // 180 deg, so the surface slope reverses and the error does not.
     const Vec3 p1 = poseFlat(instX + surfX, instY + surfY);
     const Vec3 p2 = poseFlat(instX - surfX, instY - surfY);
 
@@ -128,7 +124,7 @@ void test_reversal_offsets_null_the_reading() {
     inc.setFace(Face{2, 1.0f});
     inc.setZeroOffsets(rev.errorDeg());
 
-    // A truly level surface must now read zero, error and all.
+    // A level surface, read through the same instrument error, now reads zero.
     const LevelReading r = inc.solveUnit(poseFlat(instX, instY));
     TEST_ASSERT_TRUE(r.valid);
     TEST_ASSERT_FLOAT_WITHIN(0.01f, 0.0f, r.tiltA);
@@ -140,16 +136,16 @@ void test_zero_button_levels_against_an_arbitrary_surface() {
     Inclinometer inc;
     inc.setFace(Face{2, 1.0f});
 
-    // Nominate a 12 deg ramp as "level"...
+    // Set a 12 deg ramp as the reference.
     const Vec3 ramp = poseFlat(12.0f, -5.0f);
     inc.setReference(ramp);
 
-    // ...it now reads zero...
+    // The ramp now reads zero.
     LevelReading r = inc.solveUnit(ramp);
     TEST_ASSERT_FLOAT_WITHIN(0.01f, 0.0f, r.tiltA);
     TEST_ASSERT_FLOAT_WITHIN(0.01f, 0.0f, r.tiltB);
 
-    // ...and a 2 deg departure from the ramp reads as 2 deg, not as 14.
+    // A 2 deg departure from the ramp reads 2 deg.
     const Vec3 off = poseFlat(14.0f, -5.0f);
     r              = inc.solveUnit(off);
     TEST_ASSERT_FLOAT_WITHIN(0.05f, 2.0f, r.total);
@@ -169,7 +165,7 @@ void test_face_detection_follows_gravity() {
     TEST_ASSERT_EQUAL_INT(1, inc.face().axis);
     TEST_ASSERT_FLOAT_WITHIN(1e-6f, -1.0f, inc.face().sign);
 
-    // Near a corner the face must hold rather than flicker.
+    // Near a corner the face keeps its previous value.
     const Face before = inc.face();
     inc.solveUnit(Vec3{0.6f, -0.6f, 0.53f}.normalized());
     TEST_ASSERT_TRUE(before == inc.face());
@@ -199,8 +195,7 @@ void test_protractor_measures_the_turn() {
 }
 
 void test_protractor_is_axis_agnostic() {
-    // The included angle must not depend on which way the device was turned,
-    // which is what lets it be held any way up against a workpiece.
+    // The included angle is the same whatever axis the device turns about.
     Protractor p;
     const Vec3 ref = Vec3{0.2f, -0.1f, 1.0f}.normalized();
     p.setReference(ref);
@@ -220,8 +215,8 @@ void test_protractor_miter_for_a_square_corner() {
 
 // -----------------------------------------------------------------------------
 void test_settled_capture_averages_the_noise_away() {
-    // 40 samples of +/-0.3 deg dither about a 5 deg truth must average back to
-    // the truth far more tightly than any single sample does.
+    // 40 samples dither by +/-0.3 deg about a true 5 deg. Their average lands
+    // within 0.02 deg of the truth.
     SettledCapture cap;
     cap.start(40, /*tolerance*/ 1.0f);
     for (int i = 0; i < 40; ++i) {
@@ -254,9 +249,7 @@ void test_stability_detector_separates_still_from_moving() {
 }
 
 void test_stability_flag_does_not_chatter_on_the_boundary() {
-    // A reading at the threshold must not toggle: a stable reading is quoted
-    // from the window mean and an unstable one live, so every toggle is a
-    // visible jump in the displayed angle.
+    // A reading that dithers near the threshold keeps the flag set.
     StabilityDetector<32> st;
     st.configure(0.10f, /*release*/ 1.8f);
 
@@ -269,14 +262,13 @@ void test_stability_flag_does_not_chatter_on_the_boundary() {
         TEST_ASSERT_TRUE_MESSAGE(st.stable(), "stability dropped inside the band");
     }
 
-    // A genuinely unsteady reading must still clear the flag.
+    // An unsteady reading of +/-0.5 deg clears the flag.
     for (int i = 0; i < 32; ++i) st.push(poseFlat(2.0f + ((i % 2) ? 0.5f : -0.5f), 0.0f));
     TEST_ASSERT_FALSE(st.stable());
 }
 
 void test_steady_readout_holds_the_last_digit() {
-    // The classic twitchy-level failure: a value hovering on a rounding
-    // boundary flipping the displayed digit back and forth every frame.
+    // A value hovering on a rounding boundary keeps the displayed digit steady.
     SteadyReadout r;
     r.configure(0.1f, 0.65f);
 
@@ -289,7 +281,7 @@ void test_steady_readout_holds_the_last_digit() {
         TEST_ASSERT_FLOAT_WITHIN(1e-4f, first, r.value());
     }
 
-    // But a real move of more than a step must be followed.
+    // A real move of more than a step changes the value.
     r.update(0.55f);
     TEST_ASSERT_FLOAT_WITHIN(1e-4f, 0.6f, r.value());
     r.update(-1.24f);
@@ -297,8 +289,8 @@ void test_steady_readout_holds_the_last_digit() {
 }
 
 void test_steady_readout_tracks_a_slow_ramp() {
-    // Hysteresis must not turn into a dead band: a genuine slow drift has to
-    // come through, one step at a time.
+    // A slow drift comes through one step at a time, so the hysteresis has no
+    // dead band.
     SteadyReadout r;
     r.configure(0.1f);
     r.update(0.0f);
@@ -306,9 +298,9 @@ void test_steady_readout_tracks_a_slow_ramp() {
     TEST_ASSERT_FLOAT_WITHIN(0.11f, 2.0f, r.value());
 }
 
-/// Sustained zero-mean vibration on top of a static pose: a desk in a building,
-/// or a hand. Real acceleration with large instantaneous peaks that average to
-/// nothing. Incommensurate frequencies per axis so nothing aliases.
+/// Adds sustained zero-mean vibration to a static pose, like a desk in a
+/// building or a hand. The peaks are large but average to zero. Each axis
+/// uses an incommensurate frequency so nothing aliases.
 static Vec3 vibrating(float tiltDeg, int i, float ampG) {
     Vec3 s = poseFlat(tiltDeg, 0.0f);
     s.x += std::sin(i * 0.70f) * ampG;
@@ -318,10 +310,8 @@ static Vec3 vibrating(float tiltDeg, int i, float ampG) {
 }
 
 void test_filter_rejects_vibration_rather_than_tracking_it() {
-    // The defect this guards against: judging "is this movement real?" from the
-    // newest sample lets vibration cross the knee, so the filter speeds up and
-    // tracks the wobble it was meant to reject. At 20 mg that was 0.145 deg of
-    // constant wander, plainly visible on the display.
+    // Vibration of 3 to 20 mg stays below the knee, so the filter keeps its
+    // slow rate. The output stays within 0.03 deg of the truth.
     const Vec3 truth = poseFlat(1.0f, 0.0f);
 
     for (float amp : {0.003f, 0.010f, 0.020f}) {
@@ -341,9 +331,8 @@ void test_filter_rejects_vibration_rather_than_tracking_it() {
 }
 
 void test_damping_stays_responsive_to_a_real_move() {
-    // Rejecting vibration must not become refusing to move. A genuine 5 deg
-    // step, with ordinary vibration present, has to be fully through in a few
-    // seconds on every preset.
+    // A real 5 deg step under ordinary vibration settles within each preset's
+    // limit of a few seconds.
     struct Preset { float slow, fast; float settleLimitS; };
     const Preset presets[] = {
         {0.015f, 0.30f, 2.0f},
@@ -370,10 +359,8 @@ void test_damping_stays_responsive_to_a_real_move() {
 }
 
 void test_damping_presets_settle_below_their_stability_threshold() {
-    // The mis-tuning this guards against: if a preset's filtered noise floor is
-    // larger than its paired threshold, STABLE never latches, the display keeps
-    // flicking between the live sample and the window mean, and the level feels
-    // nervous however much smoothing is applied.
+    // Each preset's filtered noise floor must sit below its paired stability
+    // threshold. Otherwise STABLE never latches.
     struct Preset { float slow, fast, stabilityDeg; };
     const Preset presets[] = {
         {0.015f, 0.30f, 0.12f},
@@ -401,13 +388,12 @@ void test_adaptive_filter_is_still_when_still_and_quick_when_moved() {
     const Vec3 rest = poseFlat(0.0f, 0.0f);
     for (int i = 0; i < 600; ++i) f.update(rest);
 
-    // Noise-sized wobble must barely register.
+    // A noise-sized wobble barely moves the output.
     const Vec3 before = f.value();
     f.update(rest + Vec3{0.003f, 0.0f, 0.0f});
     TEST_ASSERT_TRUE((f.value() - before).norm() < 0.0001f);
 
-    // A real 20 deg move must still be substantially tracked in well under a
-    // second: damping must not become sluggishness.
+    // A real 20 deg move is tracked to within 5 deg in 0.4 s.
     const Vec3 moved = poseFlat(20.0f, 0.0f);
     for (int i = 0; i < 40; ++i) f.update(moved);  // 0.4 s at 100 Hz
     TEST_ASSERT_TRUE(toDeg(angleBetween(f.value().normalized(), moved)) < 5.0f);
@@ -439,18 +425,14 @@ void test_tone_pitch_rises_monotonically_toward_level() {
     }
     TEST_ASSERT_FLOAT_WITHIN(1.0f, 1000.0f, m.map(5.0f, false).frequency);
     TEST_ASSERT_FLOAT_WITHIN(1.0f, 2600.0f, m.map(0.10f, false).frequency);
-    // Beyond full scale it bottoms out rather than going silent or inverting:
-    // being a long way off still has to sound like something.
+    // Beyond full scale the pitch stays at the bottom of the range.
     TEST_ASSERT_FLOAT_WITHIN(1.0f, 1000.0f, m.map(45.0f, false).frequency);
 }
 
 void test_tone_gives_every_halving_the_same_audible_step() {
-    // The property the whole mapping exists for. A linear map spends its pitch
-    // range on the first degree and has nothing left for the last tenth, which
-    // is the part you are listening to while nulling.
     ToneMap m = makeToneMap();
-    // Only halvings clear of the tolerance boundary: inside it the pitch is
-    // deliberately clamped to the top of the range.
+    // The loop stops short of the tolerance boundary. Inside it the pitch is
+    // clamped to the top of the range.
     float ratios[6];
     int   n = 0;
     for (float err = 4.0f; err * 0.5f > 0.11f && n < 6; err *= 0.5f) {
@@ -461,16 +443,14 @@ void test_tone_gives_every_halving_the_same_audible_step() {
         TEST_ASSERT_FLOAT_WITHIN_MESSAGE(0.01f, ratios[0], ratios[i],
                                          "halving the error is not a constant step");
     }
-    // And that step has to be big enough to hear. The band is capped at 2.6 kHz
-    // to keep the held tone out of the ear's most sensitive region, which costs
-    // pitch range, so the floor here is ~2.4 semitones.
+    // The step must be big enough to hear. The band tops out at 2.6 kHz, so the
+    // floor here is a ratio of 1.15, about 2.4 semitones.
     TEST_ASSERT_TRUE_MESSAGE(ratios[0] > 1.15f, "step too small to hear");
 }
 
 void test_tone_does_not_chatter_at_the_tolerance_boundary() {
-    // Pulses and the held tone are different playback modes. A reading exactly
-    // on the boundary must not flip between them, because each flip tears the
-    // audio stream down and rebuilds it, heard as a rattle over the note.
+    // Pulses and the held tone are different playback modes. A reading on the
+    // boundary stays in the held tone.
     ToneMap m = makeToneMap();
 
     // Settle on target, then dither across the acquire threshold.
@@ -482,18 +462,18 @@ void test_tone_does_not_chatter_at_the_tolerance_boundary() {
         TEST_ASSERT_TRUE_MESSAGE(cue.continuous, "dropped off target inside the band");
     }
 
-    // A genuine departure past the release threshold must still let go.
+    // A real departure past the release threshold leaves the held tone.
     const ToneCue away = m.map(0.5f, false);
     TEST_ASSERT_FALSE(away.continuous);
     TEST_ASSERT_FALSE(m.onTarget());
 
-    // And it must not re-acquire until it is properly back inside.
+    // It re-acquires only once the error is back inside the acquire threshold.
     TEST_ASSERT_FALSE(m.map(0.14f, false).continuous);
     TEST_ASSERT_TRUE(m.map(0.08f, false).continuous);
 }
 
 void test_tone_beeps_stay_short_enough_to_read_as_pulses() {
-    // Also bounds the render buffers in AudioService: a beep may never exceed
+    // AudioService sizes its render buffers for beeps up to
     // AudioService::kMaxBeepMs.
     ToneMap m = makeToneMap();
     for (float err = 5.0f; err > 0.11f; err -= 0.05f) {
@@ -504,9 +484,8 @@ void test_tone_beeps_stay_short_enough_to_read_as_pulses() {
 }
 
 void test_tone_stays_in_the_speakers_usable_band() {
-    // The StickS3 driver has almost no output below ~1 kHz, so a tone below
-    // that is rattle rather than a quiet note. Nothing the mapping emits, at
-    // any error, may fall outside the band.
+    // The StickS3 driver has almost no output below about 1 kHz. Every tone the
+    // mapping emits, at any error, stays between 1 and 2.6 kHz.
     ToneMap m = makeToneMap();
     for (float err = 90.0f; err > 0.0f; err -= 0.05f) {
         const ToneCue cue = m.map(err, false);
@@ -534,13 +513,13 @@ void test_tone_pulse_rate_quickens_and_pattern_carries_the_sign() {
     ToneMap m = makeToneMap();
     TEST_ASSERT_TRUE(m.map(4.0f, false).periodMs > m.map(0.5f, false).periodMs);
 
-    // Sign shows up as one beep versus two, leaving pitch free for magnitude.
+    // The sign is one beep or two, so pitch carries only the magnitude.
     TEST_ASSERT_EQUAL_UINT8(1, m.map(+2.0f, true).pulses);
     TEST_ASSERT_EQUAL_UINT8(2, m.map(-2.0f, true).pulses);
-    // An unsigned quantity such as total tilt never claims a direction.
+    // An unsigned quantity such as total tilt always gets one beep.
     TEST_ASSERT_EQUAL_UINT8(1, m.map(-2.0f, false).pulses);
 
-    // A pair must still fit inside its own period, or the rhythm smears.
+    // A beep pair fits inside its own period.
     for (float err = 4.0f; err > 0.15f; err -= 0.1f) {
         const ToneCue cue = m.map(-err, true);
         TEST_ASSERT_TRUE_MESSAGE(cue.onMs * 2 + cue.gapMs <= cue.periodMs,
@@ -552,7 +531,7 @@ void test_tone_scheduler_paces_beeps_and_holds_a_continuous_tone() {
     ToneMap m = makeToneMap();
     ToneScheduler sched;
 
-    // Pulsed: exactly one beep per period, at the period rate.
+    // A pulsed cue plays exactly one beep per period.
     const ToneCue pulsed = m.map(2.0f, false);
     int beeps = 0;
     for (uint32_t t = 0; t < 2000; ++t) {
@@ -561,8 +540,7 @@ void test_tone_scheduler_paces_beeps_and_holds_a_continuous_tone() {
     const int expected = 2000 / pulsed.periodMs;
     TEST_ASSERT_INT_WITHIN_MESSAGE(1, expected, beeps, "wrong beep cadence");
 
-    // Continuous: started once, then left alone. Retriggering an unbroken tone
-    // every frame would click at frame rate.
+    // A continuous cue starts once and then keeps playing.
     sched.reset();
     const ToneCue solid = m.map(0.0f, false);
     int starts = 0;
@@ -579,7 +557,8 @@ void test_tone_scheduler_falls_silent_and_recovers() {
 
     for (; t < 500; ++t) sched.update(m.map(2.0f, false), t);
 
-    // A silent cue, the reading having become untrustworthy, must actively stop.
+    // A silent cue means the reading is untrustworthy. The scheduler then stops
+    // the speaker.
     const ToneScheduler::Action off = sched.update(ToneCue{}, t++);
     TEST_ASSERT_TRUE_MESSAGE(off.stop, "silence did not stop the speaker");
     for (int i = 0; i < 200; ++i) {
@@ -587,7 +566,7 @@ void test_tone_scheduler_falls_silent_and_recovers() {
         TEST_ASSERT_FALSE(a.play);
     }
 
-    // And it must come back once there is something to say again.
+    // Beeps resume once the cue is audible again.
     int beeps = 0;
     for (int i = 0; i < 1000; ++i) {
         if (sched.update(m.map(2.0f, false), t++).play) ++beeps;
@@ -596,7 +575,7 @@ void test_tone_scheduler_falls_silent_and_recovers() {
 }
 
 // -----------------------------------------------------------------------------
-//  The end-to-end claim: bias + scale error + misalignment + noise, all removed.
+//  End to end, with bias, scale error, misalignment and noise removed
 // -----------------------------------------------------------------------------
 void test_full_pipeline_reaches_a_tenth_of_a_degree() {
     const Vec3  bias{0.028f, -0.022f, 0.035f};
@@ -628,7 +607,7 @@ void test_full_pipeline_reaches_a_tenth_of_a_degree() {
     rev.capture(cal.apply(sensor(-surfX, -surfY)).normalized());
     inc.setZeroOffsets(rev.errorDeg());
 
-    // 3. Now measure a genuinely level surface, and some real slopes.
+    // 3. Measure a level surface and some real slopes.
     const float cases[][2] = {{0.0f, 0.0f}, {1.5f, -2.0f}, {-10.0f, 4.0f}, {30.0f, 0.0f}};
     for (const auto& t : cases) {
         const LevelReading r = inc.solveUnit(cal.apply(sensor(t[0], t[1])).normalized());

@@ -11,10 +11,9 @@
 namespace sd {
 namespace {
 
-/// One of each, and only while an app holds them. Static rather than owned by
-/// Console because WebServer's handlers are plain callables with no user
-/// pointer, so they have to reach the server somehow, and one radio means one
-/// server means one console.
+/// The server and the DNS responder exist only between begin() and end(), and
+/// are null otherwise. WebServer handlers take no user pointer, so they reach
+/// the server through these globals.
 WebServer* g_server = nullptr;
 DNSServer* g_dns    = nullptr;
 
@@ -22,26 +21,18 @@ constexpr uint16_t kDnsPort = 53;
 
 uint32_t g_served = 0;
 
-/// Everything before the title. Split here rather than templated because the
-/// title is the one part of the head that differs per page, and a page that had
-/// to hand its own document over would be free to draw a different one, which
-/// is how the stylesheet forked the last time.
+/// The head up to the title. A page supplies only the title, so every page gets
+/// the same head and stylesheet.
 const char kHeadTop[] PROGMEM =
     "<!doctype html><html lang=en><head><meta charset=utf-8>"
     "<meta name=viewport content=\"width=device-width,initial-scale=1\">"
     "<title>";
 
-/// The frame's design, in one place, for every page on this device.
+/// The stylesheet that every page on this device shares.
 ///
-/// It was two stylesheets. NOTES had thirty rules and RIDES seventeen, eleven of
-/// them the same rule written twice, and the copies had drifted: `td` had
-/// different padding in each, and RIDES had redefined the `button` ELEMENT as a
-/// small red delete link, so one markup meant two things on one console.
-///
-/// So this holds the vocabulary every page shares - the document, the headings,
-/// tables, buttons, cards, links - and nothing that belongs to one page. A
-/// chart's strokes, a form's box and a picture's width travel with the page that
-/// wants them, through PageInfo::css. Nothing here names an app.
+/// It holds the rules for the document, headings, tables, buttons, cards and
+/// links. Put a rule that only one page needs, such as a chart's strokes or a
+/// form's box, in that page's PageInfo::css. Keep app names out of kStyle.
 const char kStyle[] PROGMEM =
     "</title><style>"
     ":root{color-scheme:dark}"
@@ -61,32 +52,29 @@ const char kStyle[] PROGMEM =
     "button{font:inherit;border:0;border-radius:8px;padding:11px 16px;cursor:pointer}"
     ".save{width:100%;margin-top:8px;background:#ffb300;color:#0a0c10;font-weight:600}"
     ".del{background:transparent;color:#f85149;padding:4px 0;font-size:13px}"
-    // One card, for anything a page lists one of per record. It was two
-    // identical rules, `.n` for a note and `.ride` for a ride, in the days when
-    // the frame knew what it was framing.
+    // A card holds one record of a list, such as a note or a ride.
     ".card{background:#161a22;border:1px solid #2a313d;border-radius:8px;"
     "padding:12px 14px;margin-top:12px}"
-    // Somewhere to go, as a target a thumb can hit. The chevron is drawn rather
-    // than written, so a page listing these writes only the label.
+    // A .nav link is a full-width button sized for a thumb. CSS adds the
+    // chevron, so a page writes only the label.
     ".nav{display:block;background:#161a22;border:1px solid #2a313d;"
     "border-radius:8px;padding:13px 14px;margin-top:8px;color:#e6edf3;"
     "text-decoration:none}"
-    // Doubled on purpose: the stylesheet receives one backslash, and CSS reads
-    // \\203a as U+203A. Written singly it is an octal escape the compiler eats.
+    // Keep the backslash doubled. The stylesheet then receives \203a, and CSS
+    // reads it as U+203A. With one backslash, C++ reads \203 as octal.
     ".nav:after{content:'\\203a';float:right;color:#4a525e}"
     ".foot{margin-top:22px;font-size:12px;color:#4a525e}"
     ".foot b{color:#7d8590;font-weight:600}";
 
-/// After the page's own rules, whatever they were.
+/// Closes the style block and the head, after the page's own rules.
 const char kHeadEnd[] PROGMEM = "</style></head><body>";
 
 HTTPMethod httpMethodOf(Method m) {
     return (m == Method::Post) ? HTTP_POST : HTTP_GET;
 }
 
-/// Answer one request with the page that claimed it. The Page is a stack local
-/// of the request, so the document is closed by its destructor however the page
-/// chose to leave.
+/// Answer one request with the page registered for it. The Page lives on the
+/// stack, so its destructor closes the document on every return path.
 void serve(const PageInfo& info) {
     if (!g_server) return;
     ++g_served;
@@ -94,10 +82,10 @@ void serve(const PageInfo& info) {
     info.fn(p);
 }
 
-/// The captive-portal handshake. A phone checks connectivity by fetching a
-/// known URL and comparing what comes back; anything other than the expected
-/// answer means "there is a sign-in page here", and a redirect both says so and
-/// points at it. Absolute, because the phone has to be told the host.
+/// Redirect any unregistered request to the front page. A phone checks
+/// connectivity by fetching a known URL, and any other answer makes it open a
+/// sign-in sheet at the redirect target. The Location is an absolute URL so the
+/// phone gets the host.
 void elsewhere() {
     if (!g_server) return;
     char url[48];
@@ -114,16 +102,16 @@ void Page::open(const char* title) {
     if (_opened) return;
     _opened = true;
 
-    // Chunked, with no length declared: a page is as long as what it is
-    // listing, and measuring it first would mean building it twice.
+    // The body is chunked because its length is unknown until the page has
+    // written it.
     _srv.setContentLength(CONTENT_LENGTH_UNKNOWN);
     _srv.send(200, "text/html; charset=utf-8", "");
     _srv.sendContent_P(kHeadTop);
     _out.escaped(title ? title : "");
     _out.flush();
     _srv.sendContent_P(kStyle);
-    // The page's own rules, inside the same <style> the frame opened: one
-    // stylesheet to parse, and nothing for a second <style> to override.
+    // The page's own rules go in the same <style> block, after the shared
+    // rules, so they override shared rules of equal specificity.
     if (_info.css) { _out.put(_info.css); _out.flush(); }
     _srv.sendContent_P(kHeadEnd);
 }
@@ -131,16 +119,13 @@ void Page::open(const char* title) {
 Page::~Page() {
     if (!_opened) return;
 
-    // Written out as it stands, tags and all, so a page whose closing prose is
-    // two paragraphs simply writes two. put() and not putf(): these run to
-    // several hundred bytes and putf's scratch line is 512, which would
-    // truncate the long ones in silence.
+    // The note is HTML and goes out unchanged. Write it with put(). Notes run
+    // to several hundred bytes, and putf() truncates silently past 512.
     if (_info.note) _out.put(_info.note);
 
-    // Everywhere else worth going, derived from the registry rather than
-    // written down. A page removed from the firmware leaves every other page's
-    // footer by itself. Skipped for a page that asked for the same list in its
-    // body: the front page is the navigation, and does not need it twice.
+    // The footer links come from the registry, so a page removed from the
+    // firmware drops out of every footer. A page that called links() gets no
+    // footer links.
     if (!_linked) {
         const PageInfo* nav[PageRegistry::kMaxPages];
         const int       n = PageRegistry::instance().navFor(
@@ -157,8 +142,8 @@ Page::~Page() {
 
     _out.put("</body></html>");
     _out.flush();
-    // A zero-length chunk ends a chunked body; without it the phone waits for
-    // more until it gives up, and the page renders late or not at all.
+    // A zero-length chunk ends a chunked body. Without it the phone waits for
+    // more data until it times out, and the page renders late or never.
     _srv.sendContent("", 0);
 }
 
@@ -172,8 +157,6 @@ void Page::links() {
     for (int i = 0; i < n; ++i) {
         _out.putf("<a class=nav href=%s>%s</a>", nav[i]->path, nav[i]->nav);
     }
-    // Nothing when nothing registered. A console with no pages but this one is
-    // a firmware with no apps in it, which still has to answer.
 }
 
 uint32_t Page::id() const {
@@ -209,16 +192,15 @@ bool Console::begin() {
                      [info] { serve(*info); });
     }
 
-    // Everything else, which on a captive portal is every connectivity check
-    // the phone makes, and exactly what we want to be asked.
+    // Every other path gets the redirect, including each connectivity check a
+    // phone makes.
     g_server->onNotFound(elsewhere);
     g_server->begin();
 
     g_dns = new DNSServer();
     if (g_dns) {
-        // One answer for every question asked. The TTL is short so a phone that
-        // caches it does not go on believing the world is at 192.168.4.1 after
-        // it has left.
+        // Answer every name with the access point's address. The 30 s TTL makes
+        // a phone drop the cached answer soon after it leaves the network.
         g_dns->setTTL(30);
         g_dns->setErrorReplyCode(DNSReplyCode::NoError);
         if (!g_dns->start(kDnsPort, "*", WiFi.softAPIP())) {
@@ -242,7 +224,8 @@ void Console::end() {
 
 void Console::poll() {
     if (!_up) return;
-    // DNS first: a phone that cannot resolve does not get as far as the server.
+    // Serve DNS before HTTP. A phone sends no request to the server until its
+    // name lookup succeeds.
     if (g_dns) g_dns->processNextRequest();
     if (g_server) g_server->handleClient();
 }

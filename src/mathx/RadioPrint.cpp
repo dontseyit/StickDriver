@@ -9,9 +9,9 @@ float clampf(float v, float lo, float hi) {
     return (v < lo) ? lo : (v > hi) ? hi : v;
 }
 
-/// How far below a capture's strongest reading an access point has to be before
-/// it is worth almost nothing. Forty decibels is roughly a scan's useful span:
-/// the router in the room against the one three streets away.
+/// How far below the reference level an access point's weight reaches zero,
+/// before the kFloorW clamp. Forty decibels is about a scan's useful span, from
+/// the router in the room to one three streets away.
 constexpr float kWeightSpanDb = 40.0f;
 constexpr float kFloorW       = 0.05f;
 
@@ -20,20 +20,19 @@ constexpr float kFloorW       = 0.05f;
 // -----------------------------------------------------------------------------
 uint32_t bssidHash(const uint8_t* mac) {
     if (!mac) return 0;
-    // FNV-1a. Cheap, well mixed over six bytes, and the same on any machine
-    // that reads a stored capture back.
+    // FNV-1a over the six bytes. It is cheap, mixes well and gives the same
+    // value on any machine that reads a stored capture.
     uint32_t h = 2166136261u;
     for (int i = 0; i < 6; ++i) {
         h ^= mac[i];
         h *= 16777619u;
     }
-    // Zero is the empty slot in a print, so it must not be a legal name.
+    // Zero marks an empty slot in a print, so map a zero hash to 1.
     return h ? h : 1u;
 }
 
 bool bleAddressIsPrivate(bool randomType, uint8_t addrMsb) {
-    // A public address is never private however its bytes fall, and that half
-    // of the test is the whole point of the function existing.
+    // A public address is never private, whatever its top byte.
     return randomType && (addrMsb & 0xC0u) == 0x40u;
 }
 
@@ -42,13 +41,13 @@ int orderCsiCandidates(const int8_t* rssi, const bool* isVirtual, int n,
     if (!rssi || !isVirtual || !order) return 0;
     int count = 0;
     for (int pass = 0; pass < 2; ++pass) {
-        // Where this pass began. The insertion below never crosses it, which is
-        // what keeps the two groups apart however loud a virtual BSSID is.
+        // Start of this pass's group. The insertion below never moves past it,
+        // so the two groups stay apart at any level.
         const int from = count;
         for (int i = 0; i < n && count < cap; ++i) {
             if (isVirtual[i] != (pass == 1)) continue;
-            // Strictly less, so an equal level does not displace the one
-            // already there: the scan's order survives as the tiebreak.
+            // The comparison is strictly less, so an equal level stays behind
+            // the earlier one and scan order breaks ties.
             int at = count;
             while (at > from && rssi[order[at - 1]] < rssi[i]) {
                 order[at] = order[at - 1];
@@ -62,9 +61,9 @@ int orderCsiCandidates(const int8_t* rssi, const bool* isVirtual, int n,
 }
 
 bool wifiAddressIsVirtual(uint8_t macMsb) {
-    // Bit 1, the locally administered bit. Bit 0 is the group bit and means a
-    // multicast address, which a BSSID is not: testing the low nibble would
-    // call every second real radio virtual.
+    // Bit 1 is the locally administered bit. Bit 0 is the group (multicast)
+    // bit. Test bit 1 alone, because testing the low nibble marks about half of
+    // all real radios virtual.
     return (macMsb & 0x02u) != 0u;
 }
 
@@ -76,9 +75,9 @@ float radioWeight(int rssiDbm, int referenceDbm) {
 int radioReferenceDbm(const RadioPrint& p) {
     if (p.count <= 0) return -127;
 
-    // The best three, by letting each reading displace the first one it beats
-    // and pushing that one along. The print is sorted by name, not by level, so
-    // they arrive in no useful order.
+    // Find the best three. Each reading displaces the first one it beats, and
+    // the displaced value moves down the list. The print is sorted by id, so
+    // levels arrive in no useful order.
     int top[kRadioTopForRef];
     for (int& t : top) t = -127;
     for (int i = 0; i < p.count; ++i) {
@@ -124,8 +123,8 @@ bool buildRadioPrint(const uint32_t* ids, const int8_t* rssi, int n,
     out = RadioPrint{};
     if (!ids || !rssi || n <= 0) return false;
 
-    // Keep the strongest, by selection: n is at most a couple of dozen and this
-    // needs no scratch buffer.
+    // Pick the strongest by repeated selection. n is at most a couple of dozen,
+    // and selection needs no scratch buffer.
     int taken[kRadioMaxAps];
     int got = 0;
     for (int slot = 0; slot < kRadioMaxAps && slot < n; ++slot) {
@@ -137,8 +136,8 @@ bool buildRadioPrint(const uint32_t* ids, const int8_t* rssi, int n,
                 if (taken[k] == i) { used = true; break; }
             }
             if (used) continue;
-            // A duplicate BSSID in the input would otherwise occupy two slots
-            // and be counted twice by every comparison below.
+            // Skip duplicate BSSIDs. A duplicate would take two slots and count
+            // twice in every comparison.
             bool dup = false;
             for (int k = 0; k < got; ++k) {
                 if (ids[taken[k]] == ids[i]) { dup = true; break; }
@@ -151,7 +150,7 @@ bool buildRadioPrint(const uint32_t* ids, const int8_t* rssi, int n,
     }
     if (got < kRadioMinAps) return false;
 
-    // Sorted by name, so two prints can be walked in step rather than searched.
+    // Sort by id, so two prints can be merged in one pass.
     for (int i = 1; i < got; ++i) {
         const int key = taken[i];
         int       j   = i;
@@ -175,9 +174,9 @@ bool buildRadioPrint(const uint32_t* ids, const int8_t* rssi, int n,
 float radioSetSimilarity(const RadioPrint& a, const RadioPrint& b) {
     if (!a.valid || !b.valid) return 0.0f;
 
-    // Each capture's weights are measured against its OWN strongest reading, so
-    // a scan taken through a body is compared on which access points mattered
-    // rather than on how loud they happened to be.
+    // Each capture's weights use its OWN reference level. A scan taken through
+    // a body then compares on which access points mattered, whatever their
+    // absolute level.
     const int sa = radioReferenceDbm(a);
     const int sb = radioReferenceDbm(b);
 
@@ -209,11 +208,11 @@ float radioSignalDistance(const RadioPrint& a, const RadioPrint& b, int* shared)
     if (shared) *shared = 0;
     if (!a.valid || !b.valid) return 0.0f;
 
-    // Two passes. The first finds the shared access points and each capture's
-    // mean over exactly those; the second measures how far the two patterns
-    // differ once that mean is gone. The mean has to be over the shared set: an
-    // access point only one capture saw would otherwise shift that capture's
-    // mean and tilt every difference with it.
+    // The first pass finds the shared access points and each capture's mean
+    // over exactly those. The second measures how far the two patterns differ
+    // with that mean removed. Take the mean over the shared set only. An access
+    // point only one capture saw would shift that capture's mean and bias every
+    // difference.
     const int sa = radioReferenceDbm(a);
     const int sb = radioReferenceDbm(b);
 
@@ -239,13 +238,13 @@ float radioSignalDistance(const RadioPrint& a, const RadioPrint& b, int* shared)
         if (a.id[i] < b.id[j]) { ++i; continue; }
         if (b.id[j] < a.id[i]) { ++j; continue; }
 
-        // Weighted by the WEAKER of the two: a level read near the noise floor
-        // is the noisy one and should not dominate.
+        // Weight by the WEAKER of the two. A level near the noise floor is
+        // noisy and must not dominate.
         const float wa = radioWeight(a.rssi[i], sa);
         const float wb = radioWeight(b.rssi[j], sb);
         const float w  = (wa < wb) ? wa : wb;
-        // Both patterns with their own means already out, so what is left is
-        // how differently the two capture the same set of routers.
+        // With both means removed, d is how differently the two captures see
+        // the same routers.
         const double d = (static_cast<double>(a.rssi[i]) - meanA) -
                          (static_cast<double>(b.rssi[j]) - meanB);
         num += static_cast<double>(w) * d * d;
@@ -269,8 +268,8 @@ bool RadioReference::add(const RadioPrint& p) {
         _captures[_n++] = p;
         return true;
     }
-    // Beyond the limit the oldest goes, so a place can be refreshed without
-    // being forgotten first.
+    // When full, drop the oldest capture. A place can then be refreshed without
+    // clearing it first.
     for (int i = 1; i < kMaxCaptures; ++i) _captures[i - 1] = _captures[i];
     _captures[kMaxCaptures - 1] = p;
     return true;
@@ -360,9 +359,9 @@ float RadioReference::z(RadioAspect a, const RadioPrint& p) const {
 
     const float mine = static_cast<float>(sum / n);
     const float self = selfMean(a);
-    // SET is an agreement and SIGNAL a difference, so "worse than the place's
-    // own visits" is a fall in one and a rise in the other. Both come out
-    // positive, because everywhere else on this device a z is a distance.
+    // SET is a similarity and SIGNAL a distance. Worse than the place's own
+    // visits means a fall in SET and a rise in SIGNAL. Both map to a positive
+    // z, because every z on this device is a distance.
     const float away = (a == RadioAspect::Set) ? (self - mine) : (mine - self);
     const float zz   = away / usedSpread(a);
     return (zz > 0.0f) ? zz : 0.0f;
@@ -390,8 +389,8 @@ bool RadioReference::meanFor(uint32_t id, float& dbm, int& seen) const {
 
 int RadioReference::missingFrom(const RadioPrint& p) const {
     if (_n == 0) return 0;
-    // A majority, so one visit that caught a passing hotspot does not make
-    // every later capture look like it lost something.
+    // Require a majority of visits, so a passing hotspot seen once is not
+    // reported as missing later.
     const int need = (_n / 2) + 1;
 
     int missing = 0;
@@ -400,8 +399,8 @@ int RadioReference::missingFrom(const RadioPrint& p) const {
         for (int k = 0; k < c.count; ++k) {
             const uint32_t id = c.id[k];
 
-            // Only from the first capture that carries it, or an access point
-            // in all four visits would be counted four times.
+            // Count each access point from the first capture that carries it.
+            // Otherwise one heard in all four visits counts four times.
             bool counted = false;
             for (int e = 0; e < i && !counted; ++e) {
                 for (int m = 0; m < _captures[e].count; ++m) {
@@ -434,10 +433,9 @@ RadioVerdict RadioReference::judge(const RadioPrint& p) const {
     if (zs > kDifferSigma) return RadioVerdict::Different;
     if (zs > kMatchSigma) return RadioVerdict::Unsure;
 
-    // The set agrees. The pattern is a second, independent look at the same
-    // question and can only take a match away: routers present at levels this
-    // place has never shown are a reason to say nothing. With too few shared to
-    // ask, the set carries it.
+    // The set agrees. The level pattern is an independent second check and can
+    // only downgrade a match to Unsure, when routers show levels this place has
+    // never shown. With too few shared access points, the set decides alone.
     if (!signalUsable(p)) return RadioVerdict::Match;
     return (z(RadioAspect::Signal, p) > kMatchSigma) ? RadioVerdict::Unsure
                                                      : RadioVerdict::Match;

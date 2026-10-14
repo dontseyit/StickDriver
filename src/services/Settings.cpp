@@ -9,17 +9,11 @@
 namespace sd {
 
 namespace {
-/// Whether a namespace has ever been written, asked quietly.
+/// True when the namespace exists. Logs nothing when it does not.
 ///
-/// A read-only open of a namespace nobody has stored anything in yet fails, and
-/// Preferences::begin() logs that at ERROR level: `nvs_open failed: NOT_FOUND`
-/// on every boot until the first calibration is entered. That is the ordinary
-/// state of a store before anything is put in it, not a fault, and a log full of
-/// ordinary states is where a real error goes to hide - the same reason has()
-/// reaches past Preferences for its own check.
-///
-/// nvs_open itself is quiet; only Preferences' wrapper logs. So ask it directly
-/// and let a missing namespace be the answer rather than an error.
+/// A read-only open of a namespace that holds nothing yet fails, and
+/// Preferences::begin() then logs `nvs_open failed: NOT_FOUND` at ERROR level.
+/// nvs_open itself logs nothing, so this calls it directly.
 bool namespaceExists(const char* ns) {
     nvs_handle_t    h   = 0;
     const esp_err_t err = nvs_open(ns, NVS_READONLY, &h);
@@ -34,9 +28,9 @@ Settings::Settings(const char* ns, bool readOnly) {
     std::strncpy(safe, ns ? ns : "default", sizeof(safe) - 1);
     safe[sizeof(safe) - 1] = '\0';
 
-    // Nothing stored yet is not a failure to report. A read-write open still
-    // goes straight through: that one creates the namespace, so if it cannot
-    // open there is something actually wrong and it is worth a line.
+    // A read-only open of a missing namespace leaves _ok false without a log.
+    // A read-write open creates the namespace, so its failure is a real error
+    // and gets logged.
     if (readOnly && !namespaceExists(safe)) return;
 
     _ok = _prefs.begin(safe, readOnly);
@@ -49,17 +43,15 @@ Settings::~Settings() {
 
 bool Settings::has(const char* key) const { return _ok && _prefs.isKey(key); }
 
-// Guarded rather than trusted to the default. Every one of these logs an error
-// of its own for a key that has never been written, which is the state every
-// setting starts in.
+// Check has() first. Each Preferences getter logs an error for a key that was
+// never written, and every setting starts unwritten.
 float   Settings::getFloat(const char* k, float def) const   { return has(k) ? _prefs.getFloat(k, def) : def; }
 int32_t Settings::getInt(const char* k, int32_t def) const   { return has(k) ? _prefs.getInt(k, def) : def; }
 bool    Settings::getBool(const char* k, bool def) const     { return has(k) ? _prefs.getBool(k, def) : def; }
 
 namespace {
-/// Every Preferences setter returns the number of bytes it wrote, and zero for
-/// every kind of refusal, a full partition among them. One message for all of
-/// them, so a store that refused says so once and in the same words.
+/// Preferences setters return the bytes written, or zero on any refusal,
+/// including a full partition. This logs the same message for every refusal.
 bool stored(const char* key, size_t wrote, size_t want) {
     if (wrote == want) return true;
     SD_LOGW("settings", "'%s' (%u bytes) not stored - nvs full?", key,
@@ -68,8 +60,7 @@ bool stored(const char* key, size_t wrote, size_t want) {
 }
 }  // namespace
 
-// A bool is stored as one byte, not as sizeof(bool): Preferences puts it
-// through putUChar.
+// Preferences stores a bool through putUChar, so it writes one byte.
 bool Settings::putFloat(const char* k, float v) { return _ok && stored(k, _prefs.putFloat(k, v), sizeof(float)); }
 bool Settings::putInt(const char* k, int32_t v) { return _ok && stored(k, _prefs.putInt(k, v), sizeof(int32_t)); }
 bool Settings::putBool(const char* k, bool v)   { return _ok && stored(k, _prefs.putBool(k, v), 1); }

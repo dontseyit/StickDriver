@@ -16,9 +16,9 @@ bool Canvas::allocate(int w, int h) {
         setPsram(true);
         if (createSprite(w, h) == nullptr) {
             SD_LOGE("canvas", "failed to allocate %dx%d frame buffer", w, h);
-            // deleteSprite() has already run, so the old buffer is gone. Say
-            // so: AppManager skips the frame on w() == 0, and leaving the
-            // previous size here had it drawing into a freed sprite.
+            // deleteSprite() has already freed the old buffer. Set the size to
+            // 0 so AppManager skips the frame and does not draw into a freed
+            // sprite.
             _w = 0;
             _h = 0;
             return false;
@@ -38,9 +38,8 @@ void Canvas::textAt(int x, int y, const char* s, uint16_t colour,
     setTextDatum(datum);
 
 #if defined(SD_DEBUG)
-    // A string wider than the panel is clipped silently and reads as a sentence
-    // that stops mid-word. That is a bug report from a user rather than
-    // something the build tells you, so the debug build tells you instead.
+    // A string wider than the panel is clipped without warning, so the debug
+    // build logs a warning for it.
     const int tw = textWidth(s);
     if (tw > _w)
         SD_LOGW("canvas", "text %d px wide on a %d px panel: \"%s\"", tw, _w, s);

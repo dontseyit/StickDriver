@@ -1,6 +1,6 @@
 // -----------------------------------------------------------------------------
-//  LEVEL - rendering, kept apart from LevelApp.cpp. The display is 240x135 in
-//  landscape; minus the status bar and footer, 240 x 108 is drawable.
+//  LEVEL: drawing code for LevelApp. The display is 240 x 135 in landscape.
+//  Without the status bar and footer, 240 x 108 is drawable.
 // -----------------------------------------------------------------------------
 #include "apps/level/LevelApp.h"
 
@@ -15,7 +15,7 @@ namespace {
 
 constexpr int kTop = ui::theme::kBarH + 2;
 
-/// Two decimals only once settled: a moving sensor cannot claim a hundredth.
+/// Formats an angle with two decimals once settled and one before.
 void angleText(char* out, size_t n, float deg, bool settled) {
     std::snprintf(out, n, settled ? "%+.2f" : "%+.1f", static_cast<double>(deg));
 }
@@ -23,7 +23,7 @@ void angleText(char* out, size_t n, float deg, bool settled) {
 }  // namespace
 
 // -----------------------------------------------------------------------------
-//  The vial: a round spirit level showing both in-plane axes at once.
+//  The vial is a round spirit level that shows both in-plane axes at once.
 // -----------------------------------------------------------------------------
 void LevelApp::drawVial(ui::Canvas& c, int cx, int cy, int r, float across, float up) {
     const float range = kVialRanges[_vialRangeIdx];
@@ -37,8 +37,8 @@ void LevelApp::drawVial(ui::Canvas& c, int cx, int cy, int r, float across, floa
     c.drawFastHLine(cx - r, cy, r * 2, ui::theme::kLine);
     c.drawFastVLine(cx, cy - r, r * 2, ui::theme::kLine);
 
-    // In-tolerance ring, sized to the physical tolerance rather than to pixels,
-    // so a tighter scale is harder to satisfy.
+    // The in-tolerance ring has a radius of 0.10 deg of tilt, so its size in
+    // pixels changes with the vial range. It is at least 3 px.
     const int tolPx = static_cast<int>(0.10f / range * r);
     c.drawCircle(cx, cy, tolPx < 3 ? 3 : tolPx, ui::theme::kFaint);
 
@@ -62,8 +62,8 @@ void LevelApp::drawVial(ui::Canvas& c, int cx, int cy, int r, float across, floa
 }
 
 // -----------------------------------------------------------------------------
-//  Tone meter: five rising bars filled in step with the pitch. Redundant with
-//  the sound on purpose, for confirming what you just heard.
+//  Tone meter. Five rising bars fill in step with the pitch, so the user can
+//  confirm what they just heard.
 // -----------------------------------------------------------------------------
 void LevelApp::drawToneMeter(ui::Canvas& c, int x, int y) {
     if (_toneIdx == 0) return;
@@ -116,7 +116,7 @@ void LevelApp::drawLevel(ui::Canvas& c) {
 
     c.drawFastHLine(nx, kTop + 56, c.w() - nx - 4, ui::theme::kLine);
 
-    // Slope in mm/m alongside the angle: what a builder actually shims to.
+    // Show the slope in mm/m next to the angle. Builders shim to mm/m.
     const float slope = std::tan(toRad(_rdTotal.value())) * 1000.0f;
     c.textf(nx, kTop + 66, ui::theme::kDim, &fonts::Font0, middle_left,
             "tilt %.2f deg", static_cast<double>(_rdTotal.value()));
@@ -142,8 +142,8 @@ void LevelApp::drawLevel(ui::Canvas& c) {
 //  PROTRACTOR screen
 // -----------------------------------------------------------------------------
 void LevelApp::drawAngleArc(ui::Canvas& c, int x, int y, int w, int h, float deg) {
-    // Vertex bottom-left, reference ray along the bottom, measured ray opening
-    // anticlockwise, as an angle is drawn on paper.
+    // Draw the vertex at bottom left, the reference ray along the bottom and
+    // the measured ray opening anticlockwise, as an angle is drawn on paper.
     const int vx  = x + 6;
     const int vy  = y + h - 8;
     const int len = (w < h ? w : h) - 12;
@@ -156,7 +156,7 @@ void LevelApp::drawAngleArc(ui::Canvas& c, int x, int y, int w, int h, float deg
     c.drawLine(vx, vy, ex, ey, ui::theme::kCyan);
     c.drawLine(vx, vy - 1, ex, ey - 1, ui::theme::kCyan);
 
-    // Filled sector, drawn as spokes: cheap, and it reads as a solid wedge.
+    // Mark the angle with an arc of radius len / 3.
     const int ar = len / 3;
     for (float s = 0.0f; s < t; s += 0.02f) {
         c.drawPixel(vx + static_cast<int>(std::cos(s) * ar),
@@ -180,7 +180,7 @@ void LevelApp::drawProtractor(ui::Canvas& c) {
         return;
     }
 
-    // The arc follows the live angle, the number the steadied one.
+    // The arc follows the live angle and the number shows the steadied one.
     drawAngleArc(c, 2, kTop, 96, 100, _protResult.included);
     const float ang = _rdAngle.value();
 
@@ -198,7 +198,8 @@ void LevelApp::drawProtractor(ui::Canvas& c) {
 
     c.drawFastHLine(nx, kTop + 52, c.w() - nx - 4, ui::theme::kLine);
 
-    // The number set on the saw: two cuts of (180 - included)/2 close a corner.
+    // The miter is the saw setting. Two cuts of (180 - included)/2 close a
+    // corner of that angle.
     c.textf(nx, kTop + 62, ui::theme::kAccent, &fonts::Font0, middle_left,
             "miter  %.2f", static_cast<double>((180.0f - ang) * 0.5f));
     c.textf(nx, kTop + 74, ui::theme::kDim, &fonts::Font0, middle_left,
@@ -214,10 +215,8 @@ void LevelApp::drawProtractor(ui::Canvas& c) {
 }
 
 // -----------------------------------------------------------------------------
-//  In-app menu
-// -----------------------------------------------------------------------------
-// -----------------------------------------------------------------------------
-//  ROTATION - the gyroscope's answer, and the reasons to doubt it.
+//  ROTATION screen. It shows the gyro angle with its drift bound and, when
+//  gravity can see the rotation, a gravity cross-check.
 // -----------------------------------------------------------------------------
 void LevelApp::drawRotation(ui::Canvas& c) {
     if (_rotCal) {
@@ -234,7 +233,7 @@ void LevelApp::drawRotation(ui::Canvas& c) {
         return;
     }
 
-    // -- which axis, and how far out the answer could be ----------------------
+    // -- axis and drift bound -------------------------------------------------
     char lhs[28];
     if (_rotAxis == RotAxis::Auto && _gauge.lockedAxis() >= 0) {
         std::snprintf(lhs, sizeof(lhs), "about %s", kRotAxisName[2 + _gauge.lockedAxis()]);
@@ -266,7 +265,7 @@ void LevelApp::drawRotation(ui::Canvas& c) {
     c.textf(c.w() - 6, 94, ui::theme::kDim, &fonts::Font0, middle_right,
             "%.2f turns", static_cast<double>(_gauge.turns()));
 
-    // -- the independent answer, or the reason there is not one ---------------
+    // -- gravity cross-check --------------------------------------------------
     if (_gauge.gravityCanSee(_gravity)) {
         const float grav = _gauge.gravityDeg(_gravity);
         const float mine = std::fabs(_gauge.sweptDeg());
@@ -280,6 +279,9 @@ void LevelApp::drawRotation(ui::Canvas& c) {
     }
 }
 
+// -----------------------------------------------------------------------------
+//  In-app menu
+// -----------------------------------------------------------------------------
 void LevelApp::drawMenu(ui::Canvas& c) {
     static char rangeLabel[24];
     std::snprintf(rangeLabel, sizeof(rangeLabel), "+/-%.0f deg full scale",
@@ -354,7 +356,7 @@ void LevelApp::drawWizard(ui::Canvas& c) {
     const int      n    = wizardStepCount();
     const WizStep& step = wizardStep(_wizardStep);
 
-    // Step pips across the top: progress you can read at a glance.
+    // One pip per step across the top shows progress.
     for (int i = 0; i < n; ++i) {
         const int x = 6 + i * 12;
         c.fillRoundRect(x, kTop + 2, 9, 4, 2,
@@ -396,7 +398,7 @@ void LevelApp::drawWizard(ui::Canvas& c) {
                  &fonts::Font0, middle_center);
     }
 
-    // Live gravity components, so the user can see what the device sees.
+    // Show the live gravity components.
     c.textf(c.w() / 2, barY + 22, ui::theme::kFaint, &fonts::Font0, middle_center,
             "g  %+.3f  %+.3f  %+.3f", static_cast<double>(_gravity.x),
             static_cast<double>(_gravity.y), static_cast<double>(_gravity.z));

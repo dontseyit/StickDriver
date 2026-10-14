@@ -18,20 +18,17 @@ ServiceHub& ServiceHub::instance() {
 }
 
 void ServiceHub::begin() {
-    // First of all: the thermal model reads its trim out of here on the way up,
-    // and anything wanting an absolute number from a sensor reads it later.
+    // Load calibrations first, because sensor readers use them.
     Calibration::instance().begin();
-    // And the device's own preferences, which expandImplied() consults on every
-    // request from here on, so before the first app can make one.
+    // Load system settings before the first app starts. expandImplied() reads
+    // them on every request.
     SystemSettings::instance().begin();
 
     _input.begin();
     _power.begin();
-    // Start from a known state rather than an assumed one. `_active = 0` says
-    // "nothing has been acquired", which is not "nothing is on": the speaker
-    // amplifier is a latched bit in the PMIC and survives a reset, so a
-    // previous session that played one beep would leave it enabled here, with
-    // nothing in the release path to clear it.
+    // Switch the amplifier off explicitly. `_active = 0` means nothing is
+    // acquired, but the amplifier enable is a latched PMIC bit that survives a
+    // reset. See AudioService::forceOff().
     _audio.forceOff();
     _active = 0;
     // M5Unified leaves G46, the infrared LED, driven high on this board. The LED
@@ -39,13 +36,12 @@ void ServiceHub::begin() {
     pinMode(kIrLedPin, OUTPUT);
     digitalWrite(kIrLedPin, LOW);
 
-    // Before the mood, which reads the air it estimates. Owns no capability
-    // either: all three of its sensors are readable whatever is acquired.
+    // Start thermal before mood, which reads its estimate. Thermal has no
+    // capability, because its three sensors are readable in any state.
     _thermal.begin();
 
-    // Last, because it appraises the battery on the way up and wants a reading
-    // rather than a -1. It owns no hardware, so it never appears in a Cap mask
-    // and never has to be acquired.
+    // Start mood last, because it reads the battery level at startup. It owns
+    // no hardware, so it has no capability.
     _mood.begin();
 }
 
@@ -58,8 +54,9 @@ void ServiceHub::acquire(Cap c) {
         case Cap::PortA:   _port.begin(); break;
         case Cap::WiFi:    _radio.beginWifi(); break;
         case Cap::Ble:     _radio.beginBle(); break;
-        // The receiver needs the amplifier off, and _audio.end() skips one
-        // whose begin() failed after raising it. The RMT channels are the app's.
+        // The receiver needs the amplifier off. forceOff() also clears an
+        // amplifier left on by a failed begin(), which _audio.end() skips. The
+        // app owns the RMT channels.
         case Cap::Ir:      _audio.forceOff(); break;
         default: break;  // Display is always on; radios arrive with their apps
     }
@@ -85,16 +82,15 @@ void ServiceHub::applyCaps(CapMask want) {
     const CapMask added   = want & ~_active;
     const CapMask removed = _active & ~want;
 
-    // Release first: freeing a conflicting peripheral before claiming its
-    // replacement is what makes the mic/speaker rule hold.
+    // Release before acquiring. The mic/speaker rule holds only when the
+    // conflicting peripheral is freed first.
     for (uint32_t bit = 0; bit < 32; ++bit) {
         const CapMask m = 1u << bit;
         if ((removed & m) && m != caps(Cap::Ext5V)) release(static_cast<Cap>(m));
     }
-    // The 5V rail is special-cased at both ends, because bit order is not
-    // dependency order: a PORT.A module sits on this rail, and one addressed
-    // before its supply arrives answers no scan. Power up before, power down
-    // after.
+    // Raise the 5V rail before every other acquire and drop it after every
+    // other release. Bit order differs from dependency order, and a PORT.A
+    // module addressed before its supply is up answers no scan.
     if (added & caps(Cap::Ext5V)) acquire(Cap::Ext5V);
     for (uint32_t bit = 0; bit < 32; ++bit) {
         const CapMask m = 1u << bit;

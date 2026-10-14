@@ -1,27 +1,27 @@
 #pragma once
 // -----------------------------------------------------------------------------
-//  One palette for the whole device. Apps reference roles, never raw colours,
-//  so the look stays coherent as apps are added and restyles in one edit.
+//  Theme: one palette for the whole device. Apps use these colour roles instead
+//  of raw colours, so one edit here restyles every app.
 // -----------------------------------------------------------------------------
 #include <cstdint>
 
 namespace sd::ui {
 
-/// 24-bit RGB -> RGB565, at compile time.
+/// Converts 24-bit RGB to RGB565 at compile time.
 constexpr uint16_t rgb(uint8_t r, uint8_t g, uint8_t b) {
     return static_cast<uint16_t>(((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3));
 }
 
 namespace theme {
 
-constexpr uint16_t kBg      = rgb(0x0A, 0x0C, 0x10);  // near-black ground
+constexpr uint16_t kBg      = rgb(0x0A, 0x0C, 0x10);  // near-black background
 constexpr uint16_t kSurface = rgb(0x16, 0x1A, 0x22);  // panels, vials
 constexpr uint16_t kLine    = rgb(0x2A, 0x31, 0x3D);  // hairlines, ticks
 constexpr uint16_t kText    = rgb(0xE6, 0xED, 0xF3);
 constexpr uint16_t kDim     = rgb(0x7D, 0x85, 0x90);
 constexpr uint16_t kFaint   = rgb(0x4A, 0x52, 0x5E);
 
-constexpr uint16_t kAccent  = rgb(0xFF, 0xB3, 0x00);  // sonic amber
+constexpr uint16_t kAccent  = rgb(0xFF, 0xB3, 0x00);  // amber
 constexpr uint16_t kCyan    = rgb(0x39, 0xC5, 0xCF);
 constexpr uint16_t kOk      = rgb(0x3F, 0xB9, 0x50);
 constexpr uint16_t kWarn    = rgb(0xD2, 0x99, 0x22);
@@ -31,8 +31,8 @@ constexpr uint16_t kBarH    = 14;  ///< status bar height, px
 constexpr uint16_t kFootH   = 12;  ///< footer hint height, px
 
 // -- a list row ---------------------------------------------------------------
-//  A row carries a title and an optional subtitle. Both are centred on a fixed
-//  line rather than on their own font, so rows stay aligned as fonts change.
+//  A row has a title and an optional subtitle. Each is centred on a fixed line
+//  that does not depend on its font, so rows stay aligned when fonts change.
 constexpr uint16_t kRowH         = 26;  ///< one list row, px
 constexpr uint16_t kRowPad       = 10;  ///< text inset from the left edge, px
 constexpr uint16_t kRowTitleY    = 9;   ///< title centre line in a row with a subtitle
@@ -44,13 +44,9 @@ static_assert(kRowSubtitleY < kRowH, "the subtitle falls outside its row");
 
 }  // namespace theme
 
-/// A colour `t` of the way from `a` to `b`, in RGB565.
-///
-/// Beside the palette because it is what the palette is for: a role is a fixed
-/// point, and anything drawn between two of them (a blade tint, a fading ping,
-/// a hue tracking a measurement) is a mix. Unpacked per channel rather than
-/// interpolated on the packed value, which would carry the green field's low
-/// bits into red.
+/// Returns the colour `t` of the way from `a` to `b`, in RGB565. It
+/// interpolates each channel separately. Interpolating the packed value would
+/// carry green's low bits into red.
 constexpr uint16_t mix565(uint16_t a, uint16_t b, float t) {
     if (t <= 0.0f) return a;
     if (t >= 1.0f) return b;

@@ -1,8 +1,8 @@
 #pragma once
 // -----------------------------------------------------------------------------
-//  Vec3 - minimal 3D vector maths. Free of any Arduino or ESP-IDF dependency,
-//  so the inclinometer maths can be tested on the host (`pio test -e native`).
-//  maths can be unit-tested on the host (`pio test -e native`).
+//  Vec3: minimal 3D vector maths. It has no Arduino or ESP-IDF dependency, so
+//  the inclinometer maths can be unit-tested on the host
+//  (`pio test -e native`).
 // -----------------------------------------------------------------------------
 #include <cmath>
 
@@ -27,7 +27,7 @@ struct Vec3 {
     Vec3& operator-=(const Vec3& o) { x -= o.x; y -= o.y; z -= o.z; return *this; }
     Vec3& operator*=(float s)       { x *= s;   y *= s;   z *= s;   return *this; }
 
-    /// Element-wise product / quotient (used for per-axis gain correction).
+    /// Element-wise product and quotient, used for per-axis gain correction.
     constexpr Vec3 scaled(const Vec3& g) const { return {x * g.x, y * g.y, z * g.z}; }
     constexpr Vec3 divided(const Vec3& g) const { return {x / g.x, y / g.y, z / g.z}; }
 
@@ -40,8 +40,8 @@ struct Vec3 {
     float norm()  const { return std::sqrt(dot(*this)); }
     constexpr float norm2() const { return dot(*this); }
 
-    /// Unit vector. Returns {0,0,1} for a degenerate vector, so callers never
-    /// have to special-case NaN.
+    /// Returns the unit vector, or {0,0,1} for a degenerate vector, so the
+    /// result is never NaN.
     Vec3 normalized() const {
         const float n = norm();
         return (n > 1e-9f) ? (*this / n) : Vec3{0.0f, 0.0f, 1.0f};
@@ -55,21 +55,22 @@ struct Vec3 {
     }
 };
 
-/// Numerically stable angle between two vectors, valid over the whole 0..180
-/// deg range. atan2(|a x b|, a.b) beats acos(a.b) badly near 0 and 180, where
-/// acos loses most of its significant digits.
+/// Returns the angle between two vectors in radians, numerically stable over
+/// the whole 0..180 deg range. It uses atan2(|a x b|, a.b), because acos(a.b)
+/// loses most of its significant digits near 0 and 180.
 inline float angleBetween(const Vec3& a, const Vec3& b) {
     return std::atan2(a.cross(b).norm(), a.dot(b));
 }
 
-/// Rotate `v` around unit axis `axis` by `angle` radians (Rodrigues' formula).
+/// Rotates `v` around unit axis `axis` by `angle` radians (Rodrigues' formula).
 inline Vec3 rotateAround(const Vec3& v, const Vec3& axis, float angle) {
     const float c = std::cos(angle), s = std::sin(angle);
     return v * c + axis.cross(v) * s + axis * (axis.dot(v) * (1.0f - c));
 }
 
-/// The minimal rotation taking unit vector `from` onto unit vector `to`,
-/// applied to `v`. Used to re-reference readings to a zeroed orientation.
+/// Applies to `v` the minimal rotation that takes unit vector `from` onto unit
+/// vector `to`. The inclinometer uses it to re-reference readings to a zeroed
+/// orientation.
 inline Vec3 rotateFromTo(const Vec3& v, const Vec3& from, const Vec3& to) {
     const Vec3  axis = from.cross(to);
     const float s    = axis.norm();
@@ -84,12 +85,12 @@ inline Vec3 rotateFromTo(const Vec3& v, const Vec3& from, const Vec3& to) {
     return rotateAround(v, axis / s, std::atan2(s, c));
 }
 
-/// Rotation rate about the WORLD vertical, from a body-frame gyro reading and
-/// the measured up direction, signed so a clockwise turn is positive.
+/// Returns the rotation rate about the WORLD vertical, from a body-frame gyro
+/// reading and the measured up direction. A clockwise turn is positive.
 ///
-/// The negation is worth stating once: `up` points at the ceiling, so by the
-/// right-hand rule a positive rate about it is a counterclockwise turn. Both RF
-/// apps depend on this, and two copies of a sign convention would disagree.
+/// `up` points at the ceiling, so by the right-hand rule a positive rate about
+/// it is a counterclockwise turn, hence the negation. Both RF apps depend on
+/// this sign. Keep this the only copy of the convention.
 inline float yawRateFrom(const Vec3& gyro, const Vec3& up) {
     return -gyro.dot(up.normalized());
 }

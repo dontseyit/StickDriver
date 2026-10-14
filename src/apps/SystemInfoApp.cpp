@@ -1,16 +1,16 @@
 // -----------------------------------------------------------------------------
-//  System - board vitals, on three pages.
+//  System: board vitals on four pages.
 //
-//  VITALS is what the board is made of and what it is doing. THERMAL is the
-//  dies as read, plus how much of their heat the device made itself. SETTINGS
-//  holds the preferences no single tool owns and the device-level tools that
-//  name this app as their parent. CALIBRATION is the first of those, and this
-//  file was not edited to learn about it: the list comes from the registry.
+//    VITALS     the board's parts and what they are doing
+//    THERMAL    die temperatures as read, and the device's own share of the heat
+//    SCREEN     panel brightness, dimming and sleep
+//    SETTINGS   preferences no single tool owns, then the tools that name this
+//               app as their parent (CALIBRATION first), read from the registry
 //
-//  There is no room temperature here. The board self-heats by some forty
-//  degrees, which is larger than the whole range a room reading would live in,
-//  so the dies are shown as dies and the figure under them measures the
-//  hardware rather than the air. See mathx/Thermal.h for the arithmetic.
+//  The app shows no room temperature. The board heats itself by about forty
+//  degrees, more than the whole range of a room reading. THERMAL shows the
+//  dies, and its derived figure measures the hardware. See mathx/Thermal.h for
+//  the arithmetic.
 // -----------------------------------------------------------------------------
 #include "core/App.h"
 #include "core/AppManager.h"
@@ -48,17 +48,16 @@ constexpr AppInfo kInfo{
 
 enum Page : uint8_t { kVitals = 0, kThermal, kScreen, kSettings, kPageCount };
 
-/// SCREEN rows: everything about the panel, in the order the three timings
-/// happen - how bright, how long bright, how long before dark, how far down in
-/// between.
+/// SCREEN rows, in the order the panel goes through them. They are brightness,
+/// time until dim, time until dark, and how far the dim lowers brightness.
 enum { kScrBright = 0, kScrDim, kScrSleep, kScrDimBy, kScrRows };
 
-/// SETTINGS rows: the preferences that are not about the panel, then one per
-/// tool that named this app as its parent.
+/// SETTINGS rows. The fixed preferences come first, then one row per tool that
+/// names this app as its parent.
 enum { kRowLibrary = 0, kFixedRows };
 
-/// Seconds as the row shows them: never, minutes where they divide, seconds
-/// otherwise.
+/// Formats seconds for a row as "never", as whole minutes when they divide
+/// evenly, or as seconds.
 void writeDuration(char* out, size_t cap, uint16_t sec) {
     if (sec == SystemSettings::kNeverSleep) {
         std::snprintf(out, cap, "never");
@@ -81,7 +80,7 @@ public:
     void onStart() override {
         buildChildren();
         _rows.setCount(kFixedRows + _childCount);
-        // Coming back from CALIBRATION should land on the row that opened it.
+        // Select the row that opened CALIBRATION, so returning lands on it.
         _rows.select(_settingsRow);
         _screen.setCount(kScrRows);
         _screen.select(_screenRow);
@@ -94,9 +93,9 @@ public:
 
     void onTick(uint32_t) override { services().imu().poll(); }
 
-    /// A is a speaker self-test. Audio failures here are silent: a mis-detected
-    /// board, an unconfigured codec and a working speaker with nothing driving
-    /// it all sound alike, so one place answers "is the hardware alive?".
+    /// On VITALS, A is a speaker self-test. Audio failures are silent. A
+    /// mis-detected board, an unconfigured codec and an undriven speaker all
+    /// sound the same, and the beep shows whether the hardware works.
     bool onEvent(const InputEvent& ev) override {
         if (ev.click(Btn::B)) {
             _page = static_cast<Page>((_page + 1) % kPageCount);
@@ -108,18 +107,15 @@ public:
                 apps().toast("warm-up forgotten", ui::theme::kWarn);
                 return true;
             }
-            // A plain press does nothing here: the beep belongs to VITALS, and
-            // one button meaning two things by page is worse than a quiet one.
+            // A plain press does nothing on this page. The beep belongs to
+            // VITALS.
             return false;
         }
         if (_page == kScreen) {
-            // B is spoken for by the pages, so A does both jobs: a click moves
-            // the cursor, a hold changes the row it is over. Moving is what you
-            // do most and takes the cheaper gesture; changing something stored
-            // is the committing one and takes the deliberate gesture. A hold
-            // suppresses the click that would otherwise follow it, so one press
-            // of A never does both, and Repeat is left alone so a long hold
-            // steps once rather than spinning through the values.
+            // B changes pages, so A does both jobs. A click moves the cursor,
+            // and a hold changes the selected row. A hold suppresses the click
+            // that would follow it, so one press never does both. Repeat is
+            // ignored, so a long hold steps the value once.
             if (ev.click(Btn::A)) {
                 _screen.next();
                 _screenRow = _screen.selected();
@@ -131,8 +127,8 @@ public:
                 case kScrBright:
                     set.setBrightnessPct(
                         nextStep(SystemSettings::kBrightSteps, set.brightnessPct()));
-                    // Applied here rather than waited for: the panel is what the
-                    // setting is about, so it has to answer the press.
+                    // Apply the brightness at once, so the panel responds to
+                    // the press.
                     M5.Display.setBrightness(set.brightness());
                     break;
                 case kScrDim:
@@ -152,7 +148,8 @@ public:
             return true;
         }
         if (_page == kSettings) {
-            // As SCREEN: a click moves, a hold acts on the row.
+            // Same controls as SCREEN. A click moves, and a hold acts on the
+            // row.
             if (ev.click(Btn::A)) {
                 _rows.next();
                 _settingsRow = _rows.selected();
@@ -165,9 +162,9 @@ public:
             }
             const bool on = !systemSettings().libraryMode();
             systemSettings().setLibraryMode(on);
-            // The speaker may still be held from a test beep two pages ago, so
-            // this is the ordinary path. Re-asking for the declared set runs
-            // the hub's rules again, and release() powers the amplifier down.
+            // The speaker may still be held from a test beep on VITALS.
+            // Requesting the declared set runs the hub's rules again, and
+            // release() powers the amplifier down.
             apps().requestCaps(0);
             apps().toast(on ? "library mode on" : "library mode off",
                          on ? ui::theme::kWarn : ui::theme::kOk);
@@ -181,8 +178,8 @@ public:
             audio.beep(1000.0f, 200);
             apps().toast("beep", ui::theme::kOk);
         } else if (systemSettings().libraryMode()) {
-            // Withheld, not broken: this button answers "is the hardware
-            // alive?", so it must not say no for a setting.
+            // Report Library Mode here. A setting withholds the speaker, and
+            // the self-test must not report that as a hardware failure.
             apps().toast("library mode is on", ui::theme::kWarn, 2000);
         } else {
             apps().toast("speaker unavailable", ui::theme::kErr, 2000);
@@ -194,9 +191,9 @@ public:
         if (_page == kThermal)  { drawThermal(c); return; }
         if (_page == kScreen)   { drawScreen(c); return; }
         if (_page == kSettings) { drawSettings(c); return; }
-        // Ten rows have to land above the footer hairline at 123. Text has a
-        // transparent background here, so an overlap interleaves rather than
-        // covering.
+        // Keep all ten rows above the footer hairline at y = 123. Text has a
+        // transparent background here, so overlapping rows draw over each
+        // other and both stay visible.
         int y = ui::theme::kBarH + 4;
         const int lh = 11;
 
@@ -204,9 +201,9 @@ public:
         auto& imu = services().imu();
 
         row(c, y, "SoC",   "ESP32-S3 @ %u MHz", (unsigned)getCpuFrequencyMhz()); y += lh;
-        // NVS beside the flash size: it is the one store here that can fill,
-        // and when it did every app failed to save at once, WiFi would not
-        // start, and the only trace was Arduino core logging nobody watched.
+        // Show NVS use next to the flash size. NVS is the one store here that
+        // can fill. A full NVS makes every app fail to save and stops WiFi
+        // from starting, and only the Arduino core log reports it.
         row(c, y, "Flash", "%u MB   nvs %s", (unsigned)(ESP.getFlashChipSize() >> 20),
             nvsUse());                                                         y += lh;
         row(c, y, "PSRAM", "%u / %u KB free",
@@ -229,10 +226,10 @@ public:
 
 
     // -- thermal --------------------------------------------------------------
-    /// The dies as read, and the one figure derived from them: how much of that
-    /// heat the board made itself. Shown with its working, including whether
-    /// the session began cold enough for the figure to be measured rather than
-    /// assumed, since a derived number with no provenance looks like a guess.
+    /// Draws the die temperatures as read and the board's self-heat derived
+    /// from them. The page also shows the inputs to the self-heat figure and
+    /// whether the session started cold. Only a cold start gives a measured
+    /// figure, and otherwise the figure is assumed.
     void drawThermal(ui::Canvas& c) {
         auto&                 th = services().thermal();
         const ThermalReading& r  = th.reading();
@@ -245,8 +242,8 @@ public:
                      middle_left);
 
             if (src == TempSource::Pmic) {
-                // Millivolts, and said so: the part publishes no conversion to
-                // degrees, so nothing here invents one.
+                // Show the PMIC reading in millivolts. The part publishes no
+                // conversion to degrees.
                 uint16_t mv = 0;
                 if (th.pmicMillivolts(mv)) {
                     c.textf(34, y, ui::theme::kFaint, &fonts::Font0, middle_left,
@@ -256,10 +253,10 @@ public:
                              middle_left);
                 }
             } else if (!r.ok[i]) {
-                // Named, not blank: a part that did not answer is a different
-                // fact from one that answered zero. For the SoC, also how many
-                // times it has been put back, since a reading from one die
-                // instead of two is a different measurement.
+                // Show "no answer", so a silent part differs from a zero
+                // reading. For the SoC, also show the restart count, because a
+                // reading from one die instead of two is a different
+                // measurement.
                 const uint32_t restarts = th.socRestarts();
                 if (src == TempSource::Soc && restarts) {
                     c.textf(34, y, ui::theme::kWarn, &fonts::Font0, middle_left,
@@ -278,7 +275,7 @@ public:
 
         c.rule(y - 2, ui::theme::kLine, 4);
 
-        // The one derived number left, and it is about the hardware.
+        // Self-heat is the only derived figure, and it describes the hardware.
         const bool learned = m.plateauLearned();
         c.textAt(6, y + 14, "SELF-HEAT", ui::theme::kDim, &fonts::Font0,
                  middle_left);
@@ -291,10 +288,10 @@ public:
                      &fonts::FreeSansBold12pt7b, middle_left);
         }
 
-        // What it was worked out from. `climbed` is the running maximum that
-        // bounds the model, so beside the plateau it shows whether this session
-        // has earned the figure. Both are suppressed rather than shown as zero
-        // before the first sample: zero is a plausible die temperature.
+        // Show the inputs. `climbed` is the running maximum that bounds the
+        // model. Next to the plateau, it shows whether this session has
+        // measured enough for the figure. Hide both until the first sample,
+        // because zero is a plausible die temperature.
         if (m.known()) {
             c.textf(c.w() - 6, y + 8, ui::theme::kDim, &fonts::Font0, middle_right,
                     "die %.1f", static_cast<double>(m.dieC()));
@@ -308,8 +305,8 @@ public:
                  learned ? ui::theme::kFaint : ui::theme::kWarn, &fonts::Font0,
                  middle_left);
 
-        // The anchor is recorded every session; only an anchored one can claim
-        // it was the room at the time, so the two are worded apart.
+        // Only an anchored (cold-start) session can say its reading was room
+        // temperature, so the two cases have different wording.
         if (!m.known()) {
             c.textAt(6, y + 44, "waiting for a sensor", ui::theme::kFaint,
                      &fonts::Font0, middle_left);
@@ -321,20 +318,20 @@ public:
                      ui::theme::kFaint, &fonts::Font0, middle_left);
         }
 
-        // Left standing for anyone who knew the old page and comes looking.
+        // Remind the reader that a die temperature is not air temperature.
         c.textAt(6, y + 56, "a die is not the air", ui::theme::kFaint,
                  &fonts::Font0, middle_left);
 
-        // A device that switches itself off has to say so somewhere.
+        // Show the overheat shutdown limit.
         c.textf(c.w() - 6, y + 56, ui::theme::kDim, &fonts::Font0, middle_right,
                 "off at %.0f C",
                 static_cast<double>(ThermalService::overheatLimitC()));
     }
 
     // -- screen ---------------------------------------------------------------
-    /// The panel's four numbers. The line under them says what they come to
-    /// together, because the dim is a reduction and nobody should have to do the
-    /// arithmetic to find out where it lands.
+    /// Draws the four panel settings. The line under them shows the resulting
+    /// brightness levels, because the dim setting is a reduction of the set
+    /// brightness.
     void drawScreen(ui::Canvas& c) {
         constexpr int kPitch = 19;
         const int     top    = 24;
@@ -360,8 +357,7 @@ public:
                 case kScrSleep:
                     name = "sleep after";
                     writeDuration(val, sizeof(val), set.sleepAfterSec());
-                    // The one value here that costs the cell rather than saving
-                    // it.
+                    // Warn on "never", the one value that costs battery.
                     if (set.sleepAfterSec() == SystemSettings::kNeverSleep)
                         tint = ui::theme::kWarn;
                     break;
@@ -381,8 +377,8 @@ public:
                      &fonts::Font2, middle_right);
         }
 
-        // One line, because four rows leave one line. It states the outcome
-        // rather than explaining a row: the rows say what they are.
+        // Four rows leave room for one line. It states the combined result of
+        // the settings.
         const unsigned dimPct =
             set.brightnessPct() * (100u - set.dimByPct()) / 100u;
         char line[64];
@@ -390,8 +386,7 @@ public:
             std::snprintf(line, sizeof(line), "%u%%, then %u%% - never dark",
                           static_cast<unsigned>(set.brightnessPct()), dimPct);
         } else if (set.sleepAfterSec() <= set.dimAfterSec()) {
-            // 37 characters is one line of Font0 across this panel, and four rows
-            // leave exactly one.
+            // One Font0 line across this panel holds 37 characters.
             std::snprintf(line, sizeof(line), "%u%%, then dark - sleep is sooner",
                           static_cast<unsigned>(set.brightnessPct()));
         } else {
@@ -404,9 +399,8 @@ public:
     }
 
     // -- settings -------------------------------------------------------------
-    /// Rows in the manner of CALIBRATION's speaker page, and a line under them
-    /// saying what the selected one is: a setting that has to be guessed at
-    /// gets left alone.
+    /// Draws rows in the style of CALIBRATION's speaker page, with a line under
+    /// them that describes the selected row.
     void drawSettings(ui::Canvas& c) {
         constexpr int kPitch = 19;
         const int     top    = 24;
@@ -442,9 +436,8 @@ public:
 
         const char* hint =
             (_rows.selected() == kRowLibrary)
-                // Four lines of the five this page holds. Nothing measures this
-                // string the way help_fit.py measures a HELP page, so it is
-                // kept a line short on purpose.
+                // This hint fills four of the page's five lines. help_fit.py
+                // does not check it, so keep it one line short of full.
                 ? "Every sound off, in every tool - beeps, alarms, the synth, "
                   "the test tone. The amplifier is never powered. Held across "
                   "a reboot."
@@ -475,9 +468,8 @@ public:
         }
     }
 
-    /// The die temperature, visible from the other page too, and labelled: an
-    /// unqualified temperature in a corner is how the retired air estimate got
-    /// believed.
+    /// Shows the die temperature in the VITALS badge. The "die" label keeps it
+    /// from being read as air temperature.
     const char* badge() const override {
         if (_page != kVitals) return nullptr;
         const ThermalModel& m = services().thermal().model();
@@ -489,9 +481,9 @@ public:
     uint16_t badgeColour() const override { return ui::theme::kCyan; }
 
 private:
-    /// M5GFX keeps its board-name table private, so this covers the boards this
-    /// firmware cares about and reports the raw id for anything else, which is
-    /// what you want to see when autodetection goes wrong.
+    /// Names the boards this firmware supports and reports the raw id for any
+    /// other board. M5GFX keeps its board-name table private. The raw id helps
+    /// debug a wrong autodetection.
     static const char* boardName() {
         static char other[24];
         switch (M5.getBoard()) {
@@ -509,7 +501,8 @@ private:
     static void row(ui::Canvas& c, int y, const char* label, const char* fmt, ...)
         __attribute__((format(printf, 4, 5)));
 
-    /// How much of the NVS partition is spoken for, or why that is not known.
+    /// Returns how much of the NVS partition is in use, or "nvs ?" when the
+    /// stats call fails.
     static const char* nvsUse() {
         static char buf[24];
         nvs_stats_t st{};
@@ -522,9 +515,9 @@ private:
         return buf;
     }
 
-    /// Tools that named this app as their parent, in registry order. The panel
-    /// is the limit, not the array: five rows and their hint fill a 135 px
-    /// page, and a sixth would want a scrolling list.
+    /// Maximum number of tools that name this app as their parent, listed in
+    /// registry order. The panel height sets the limit. Five rows and their
+    /// hint fill the 135 px page, and a sixth row needs a scrolling list.
     static constexpr int kMaxChildren = 4;
 
     void buildChildren() {
@@ -547,8 +540,8 @@ private:
     int          _child[kMaxChildren]{};
     int          _childCount = 0;
 
-    /// Both survive teardown, so returning from CALIBRATION lands where it was
-    /// opened from.
+    /// These statics survive teardown, so returning from CALIBRATION shows the
+    /// page and row that opened it.
     static Page _page;
     static int  _settingsRow;
     static int  _screenRow;

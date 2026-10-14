@@ -1,10 +1,9 @@
 // -----------------------------------------------------------------------------
 //  Host tests for the list window.  pio test -e native -f test_listwindow
 //
-//  The window is what decides which rows a list draws, and it is arithmetic
-//  over three integers. Every list in the firmware uses it, so the cases that
-//  nobody reaches by hand are worth pinning: an empty list, a window taller
-//  than the list, and a cursor jumping past both ends.
+//  listWindowTop() picks the first row a list draws, and every list in the
+//  firmware uses it. The tests cover the rare cases too: an empty list, a
+//  window taller than the list, and a cursor out of range.
 // -----------------------------------------------------------------------------
 #include <unity.h>
 
@@ -45,7 +44,7 @@ void test_a_window_of_no_rows_is_answered_rather_than_divided_by(void) {
 }
 
 void test_a_cursor_past_the_end_is_clamped(void) {
-    // setCount() keeps sel in range, but the window must not trust that.
+    // setCount() keeps sel in range. listWindowTop() clamps it anyway.
     TEST_ASSERT_EQUAL_INT(16, listWindowTop(99, 20, 4, 0));
 }
 

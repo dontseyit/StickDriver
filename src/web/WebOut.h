@@ -1,37 +1,28 @@
 #pragma once
 // -----------------------------------------------------------------------------
-//  WebOut - one buffer between a page and the socket, and why it is not
-//  optional.
+//  WebOut: the write buffer between a page and the socket.
 //
-//  A page here is two hundred small pieces, a row of a table, a number, a link,
-//  and sendContent() on each is two hundred chunked writes down a TCP socket,
-//  every one blocking the loop task that also runs the display and the input.
-//  That is not a slow page, it is a device that stops answering its buttons
-//  while somebody looks at a table.
+//  A page writes about two hundred small pieces, and each sendContent() blocks
+//  the loop task that also runs the display and the buttons. WebOut collects
+//  the pieces in a 1 KB buffer and sends it when full, so a page takes six or
+//  seven writes. The buffer lives on the stack of the request.
 //
-//  Accumulated into a kilobyte and flushed when full instead: the same page in
-//  six or seven writes. The buffer is a stack local of the request, so it costs
-//  nothing when nobody is looking.
+//  Every page writes through this one class, so putf() has the same 512-byte
+//  line everywhere.
 //
-//  It is shared rather than copied per page for a reason worth writing down:
-//  the second page to want it started as a copy of the first, and the copy came
-//  with a smaller scratch buffer for putf(). vsnprintf truncates in silence,
-//  and the rows of that page came out cut off mid-tag.
+//  WebOut stops writing once the reader has gone. NetworkClient::write retries
+//  ten times with a one-second select each, so one write to a phone that has
+//  stopped reading blocks for up to 10 s. The server runs synchronously from
+//  loop(), so for that time the device ignores its buttons, freezes its screen
+//  and answers no DHCP or ARP.
 //
-//  It stops the moment the reader goes away, and that is not an optimisation.
-//  NetworkClient::write retries ten times with a one-second select on each, so
-//  a single write to a phone that has stopped reading blocks for up to TEN
-//  SECONDS. The server is synchronous and runs from loop(), so that is ten
-//  seconds in which this device answers nothing: not the buttons, not the
-//  screen, not DHCP, not ARP. A page of a few chunks survives that; a ride is a
-//  hundred, and a phone closing the sheet mid-download, which is what a captive
-//  portal does when handed a file it cannot open, takes the whole device off
-//  the air for minutes while the AP is still beaconing.
+//  A ride download is about a hundred chunks. A captive-portal sheet closes
+//  mid-download when it receives a file it cannot open. Without this check,
+//  each remaining chunk blocks for 10 s, and the device stays unreachable for
+//  minutes while the AP still beacons.
 //
-//  So every chunk asks whether anyone is still there first. connected() is a
-//  non-blocking peek at the socket, and once the answer is no this stops
-//  writing and stops copying, turning the rest of a large page into some
-//  microseconds of formatting nobody sees.
+//  Before each chunk WebOut calls connected(), a non-blocking peek at the
+//  socket. Once it returns false, WebOut discards all further output.
 // -----------------------------------------------------------------------------
 #include "mathx/NoteText.h"
 
@@ -51,11 +42,11 @@ public:
     WebOut(const WebOut&)            = delete;
     WebOut& operator=(const WebOut&) = delete;
 
-    /// True once the reader has gone. Worth asking in any loop long enough to
-    /// matter: there is nothing left to build a page for.
+    /// True once the reader has disconnected. Check it in any long loop, and
+    /// stop building the page when it is true.
     bool gone() {
         if (_gone) return true;
-        // Cheap: a peek with MSG_DONTWAIT, not a read.
+        // connected() peeks with MSG_DONTWAIT and does not block.
         if (_s.client().connected()) return false;
         _gone = true;
         return true;
@@ -74,10 +65,9 @@ public:
         _used += n;
     }
 
-    /// The scratch line is generous on purpose. These are HTML templates, so
-    /// the format string alone runs to a few hundred bytes before a single
-    /// value is substituted, and the failure when it does not fit is a page
-    /// silently missing the end of a tag.
+    /// Format into a 512-byte line and write it. An HTML format string alone
+    /// can run to a few hundred bytes. Output past 512 bytes is cut silently,
+    /// often mid-tag, so use put() for longer text.
     void putf(const char* fmt, ...) __attribute__((format(printf, 2, 3))) {
         char    line[512];
         va_list ap;
@@ -87,16 +77,15 @@ public:
         put(line);
     }
 
-    /// Anything that came from outside the page building it. App titles come
-    /// from their own AppInfo and reasons are built by the appraiser, so
-    /// neither is hostile, but neither is a page's to vouch for.
+    /// HTML-escape `text` and write it, at any length. Use it for every string
+    /// the page did not write itself, such as app titles and appraiser reasons.
     void escaped(const char* text) {
         char        chunk[192];
         const char* p = text ? text : "";
         while (*p) {
             const char* next = nullptr;
             htmlEscape(p, chunk, sizeof(chunk), &next);
-            if (next == p) break;   // no progress is the end, whatever the input
+            if (next == p) break;   // stop when htmlEscape makes no progress
             put(chunk);
             p = next;
         }
@@ -114,9 +103,8 @@ public:
 
     void flush() {
         if (!_used) return;
-        // Dropped rather than written. What is in the buffer was for somebody
-        // who is no longer listening, and the write is what costs the device
-        // ten seconds.
+        // Discard the buffer once the reader has gone. A write to a reader
+        // that has gone can block the device for 10 s.
         if (!gone()) _s.sendContent(_buf, _used);
         _used = 0;
     }

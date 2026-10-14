@@ -1,7 +1,7 @@
 #pragma once
 // -----------------------------------------------------------------------------
-//  Tiny levelled logger. Calls above SD_LOG_LEVEL compile away to nothing, so
-//  leaving diagnostics in an app costs nothing in a release build.
+//  Levelled logger. The compiler removes calls above SD_LOG_LEVEL, so
+//  diagnostics left in an app cost nothing in a release build.
 // -----------------------------------------------------------------------------
 #include <Arduino.h>
 

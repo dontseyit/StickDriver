@@ -1,9 +1,9 @@
 // -----------------------------------------------------------------------------
-//  StickDriver - a pocket multi-tool for the M5Stack StickS3.
+//  StickDriver: a pocket multi-tool for the M5Stack StickS3.
 //
-//  main() does almost nothing: bring up the board, bring up the services, hand
-//  control to the AppManager. Every feature is an app registered from its own
-//  translation unit, so this file never changes when one is added.
+//  setup() starts the board and the services, then hands control to
+//  AppManager. Each app registers itself from its own translation unit, so
+//  adding an app leaves this file unchanged.
 // -----------------------------------------------------------------------------
 #include <M5Unified.h>
 
@@ -22,14 +22,13 @@ void setup() {
     cfg.serial_baudrate = 115200;
     cfg.clear_display   = true;
     cfg.internal_imu    = true;
-    // These only *configure* the codec: M5.begin() populates the I2S pins and
-    // the ES8311 power-up callback but starts nothing. Leave them false and the
-    // config is never committed, so a later Speaker.begin() has no pins and
-    // fails silently. Power is still claimed on demand via Cap::Speaker /
-    // Cap::Mic and Speaker.begin()/end().
+    // Keep these true. M5.begin() then sets the I2S pins and the ES8311
+    // power-up callback but starts nothing. With false, a later Speaker.begin()
+    // has no pins and fails silently. ServiceHub still claims power on demand
+    // for Cap::Speaker and Cap::Mic.
     cfg.internal_spk    = true;
     cfg.internal_mic    = true;
-    cfg.output_power    = false;  // EXT_5V is refcounted by PowerService
+    cfg.output_power    = false;  // PowerService refcounts EXT_5V
     M5.begin(cfg);
 
     SD_LOGI("boot", "StickDriver up: %d apps registered",
@@ -37,9 +36,8 @@ void setup() {
 
     sd::services().begin();
 
-    // After the services, because the brightness is a stored preference now and
-    // SystemSettings loads inside ServiceHub::begin(). Until here the panel runs
-    // at whatever M5Unified set, for the few milliseconds that takes.
+    // Call this after services().begin(), which loads SystemSettings. Until
+    // then the panel runs at the brightness M5Unified set.
     M5.Display.setBrightness(sd::systemSettings().brightness());
 
     if (!sd::apps().begin(kHomeApp)) {

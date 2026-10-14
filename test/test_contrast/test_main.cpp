@@ -1,9 +1,8 @@
 // -----------------------------------------------------------------------------
 //  Host tests for the contrast rule.  pio test -e native -f test_contrast
 //
-//  A chip and a toast draw text on a colour the app chose. The rule picks the
-//  text colour from that background, so an app cannot produce an unreadable
-//  one by passing something dark.
+//  Chips and toasts draw text on a background colour the app chooses.
+//  readableOn() picks the text colour from that background.
 // -----------------------------------------------------------------------------
 #include <unity.h>
 
@@ -23,13 +22,13 @@ void test_a_light_background_takes_dark_text(void) {
 
 void test_a_dark_background_takes_light_text(void) {
     TEST_ASSERT_EQUAL_HEX16(kText, readableOn(kBg, kText, kBg));
-    // The darkest grey an app is likely to pass, and still too dark for kBg.
+    // kFaint is the darkest grey an app is likely to pass. It is too dark to
+    // carry kBg text.
     TEST_ASSERT_EQUAL_HEX16(kText, readableOn(kFaint, kText, kBg));
 }
 
 void test_the_status_colours_all_take_dark_text(void) {
-    // Every colour an app is meant to pass is light enough for kBg, so the
-    // rule changes nothing for a well-behaved app.
+    // Every status colour is light enough to carry kBg text.
     TEST_ASSERT_EQUAL_HEX16(kBg, readableOn(kErr, kText, kBg));
 }
 

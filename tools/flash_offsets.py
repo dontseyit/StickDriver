@@ -1,18 +1,14 @@
 # -----------------------------------------------------------------------------
-#  Puts boot_app0.bin where OUR partition table says otadata is.
+#  Moves boot_app0.bin to the otadata offset in this project's partition table.
 #
-#  The build adds that image to FLASH_EXTRA_IMAGES at a hardcoded 0xE000 - the
-#  offset otadata has in every stock table. Ours moved it to make room for a
-#  bigger NVS, and 0xE000 is now inside NVS: left alone, every upload writes an
-#  OTA selector into the middle of the settings partition and erases whatever
-#  was there.
+#  The build adds that image to FLASH_EXTRA_IMAGES at 0xE000, the otadata offset
+#  in the stock tables. In partitions_screwdriver.csv, 0xE000 is inside NVS.
+#  Without this script every upload writes an OTA selector there and erases the
+#  stored settings.
 #
-#  board_upload.ota_partition_offset does not help. The board config accepts it
-#  - it reads back correctly - but the code that assembles the image list never
-#  consults it on an Arduino-only build.
-#
-#  So the list is corrected here, from the table itself rather than from another
-#  constant that could drift away from it in the same way.
+#  Setting board_upload.ota_partition_offset has no effect. The board config
+#  accepts it, but on an Arduino-only build the code that assembles the image
+#  list ignores it. The script reads the offset from the partition table.
 # -----------------------------------------------------------------------------
 Import("env")
 

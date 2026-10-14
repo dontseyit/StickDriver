@@ -1,24 +1,22 @@
 #pragma once
 // -----------------------------------------------------------------------------
-//  ServiceHub - the single owner of shared hardware.
+//  ServiceHub owns the shared hardware and switches it on and off per app.
 //
-//  Apps declare the capabilities they need in their AppInfo; the AppManager
-//  hands that mask here before onStart() and clears it after onStop(). All the
-//  awkward, board-specific sequencing lives in applyCaps() and nowhere else:
+//  Apps declare the capabilities they need in their AppInfo. The AppManager
+//  passes that mask here before onStart() and clears it after onStop().
+//  applyCaps() holds all the board-specific sequencing:
 //
 //    * The microphone cannot record while the speaker amplifier is powered, so
-//      requesting Mic forcibly stops the speaker.
-//    * PORT.A needs the EXT_5V rail that M5Unified switches off at boot, since
-//      its 5V pin is that rail: an unpowered module cannot answer a scan.
+//      requesting Mic stops the speaker.
+//    * PORT.A's 5V pin is the EXT_5V rail, and M5Unified switches it off at
+//      boot. Requesting PortA raises the rail, because an unpowered module
+//      cannot answer a scan.
 //    * The infrared receiver reads nothing while the speaker amplifier is
-//      powered, and the infrared pair sits on EXT_5V, so requesting Ir drops
-//      the speaker and raises the rail.
-//    * WiFi and BLE share one 2.4 GHz front end, so asking for WiFi drops BLE.
-//    * Library Mode, the device-wide silence switch on SYSTEM, strikes the
-//      speaker from every request while it is on.
-//
-//  Encoding those rules once means a recording app cannot be broken by an audio
-//  app, and neither has to know the other exists.
+//      powered, and the infrared pair runs on EXT_5V. Requesting Ir stops the
+//      speaker and raises the rail.
+//    * WiFi and BLE share one 2.4 GHz front end, so requesting WiFi stops BLE.
+//    * While Library Mode (the silence switch on SYSTEM) is on, every request
+//      loses the speaker.
 // -----------------------------------------------------------------------------
 #include "core/Caps.h"
 #include "services/AudioService.h"
@@ -39,7 +37,7 @@ public:
 
     void begin();
 
-    /// Bring the acquired set to exactly `want`.
+    /// Brings the acquired set to `want` plus the capabilities it implies.
     void applyCaps(CapMask want);
     CapMask activeCaps() const { return _active; }
 

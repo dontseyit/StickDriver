@@ -1,8 +1,8 @@
 // -----------------------------------------------------------------------------
-//  Launcher - the home app.
+//  Launcher: the home app.
 //
-//  It has no list of its own; it renders the AppRegistry minus itself and minus
-//  anything with a parent. Adding a tool needs no edit to this file.
+//  It lists every registered app except itself and apps with a parent. Adding
+//  a tool needs no edit to this file.
 // -----------------------------------------------------------------------------
 #include "core/App.h"
 #include "core/AppManager.h"
@@ -18,10 +18,10 @@ constexpr AppInfo kInfo{
     .subtitle = "tool index",
     .group    = "SYS",
     .needs    = caps(Cap::Display),
-    .rotation = 0,   // portrait: a list wants the height
+    .rotation = 0,   // portrait, for more list rows
     .tickHz   = 20,
     .drawHz   = 20,
-    // A list and a cursor; 160 MHz is plenty.
+    // A list needs little CPU, so 160 MHz is enough.
     .cpuMhz   = 160,
     .accent   = ui::theme::kAccent,
     .what     = "The launcher. Every tool by name, in the order each one asks for. Folders hold what named them.",
@@ -34,7 +34,8 @@ public:
     void onStart() override {
         buildIndex();
         _menu.setCount(_count);
-        // Coming back from a tool should land on that tool, not at the top.
+        // Select the last launched tool, so returning from it keeps the cursor
+        // on it.
         for (int i = 0; i < _count; ++i) {
             if (_index[i] == _lastLaunched) { _menu.select(i); break; }
         }
@@ -53,7 +54,7 @@ public:
             }
             return true;
         }
-        // Back has nowhere to go here; swallow it to avoid a pointless restart.
+        // Consume Back and Menu. Both would only restart the launcher.
         if (ev.type == EvType::Back || ev.type == EvType::Menu) return true;
         return false;
     }
@@ -75,7 +76,7 @@ private:
         _count          = 0;
         for (size_t i = 0; i < reg.count() && _count < kMax; ++i) {
             const AppInfo& a = *reg.at(i).info;
-            if (&a == &kInfo) continue;   // never list ourselves
+            if (&a == &kInfo) continue;   // skip the launcher itself
             if (a.parent) continue;       // listed by its parent instead
             _index[_count++] = static_cast<int>(i);
         }
@@ -97,7 +98,7 @@ private:
     int          _index[kMax]{};
     int          _count = 0;
 
-    /// Survives app teardown so the cursor is where you left it.
+    /// The static keeps the cursor position across app teardown.
     static int _lastLaunched;
 };
 

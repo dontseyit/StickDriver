@@ -1,11 +1,9 @@
 # Architecture
 
-The device is a box of unrelated tools that must feel like one instrument. The
-architecture exists to serve one property above all others:
+StickDriver runs unrelated tools inside one shared shell. The architecture
+follows one rule:
 
 > **Adding a tool must not require touching a tool that already works.**
-
-Everything below follows from that.
 
 ---
 
@@ -27,60 +25,54 @@ Everything below follows from that.
                   └───────────────────────────────────────────┘
 ```
 
-Dependencies point strictly downward. `mathx/` is the exception worth noting:
-it includes no Arduino headers at all, which is what lets it be tested on the
-host — see [Testing](#testing).
+Each layer depends only on the layers below it. `mathx/` includes no Arduino
+headers, so its tests run on the host (see [Testing](#testing)).
 
 ---
 
 ## 1. Apps register themselves
 
-There is no central list of apps. Each app ends its `.cpp` with:
+Each app registers itself by ending its `.cpp` with:
 
 ```cpp
 SD_REGISTER_APP(MyApp, kInfo)
 ```
 
-which constructs a `sd::AppRegistrar` at static-init time that pushes the app's
-`AppInfo` and a factory into `AppRegistry`. The registry's storage lives inside
-a function-local static, so it is constructed on first use and cannot fall
-victim to static-initialisation ordering.
+The macro constructs an `sd::AppRegistrar` at static-init time, and the
+registrar adds the app's `AppInfo` and a factory to `AppRegistry`. The registry
+keeps its storage in a function-local static, so the storage exists on first
+use whatever the static-initialisation order.
 
-The consequence is the one that matters: **adding an app is a purely additive
-change.** No shared enum, no switch statement, no launcher edit, no merge
-conflict. The launcher renders whatever the registry holds, and an app that
-names a `parent` is rendered by that parent instead - GAMES lists the games,
-SYSTEM lists CALIBRATION - so a folder is just another app.
+Adding an app changes no existing file. There is no shared enum, switch
+statement or launcher list to edit. The launcher lists whatever the registry
+holds, and an app that names a `parent` appears in that parent's list instead,
+as the games do in GAMES and CALIBRATION does in SYSTEM.
 
-Apps are built by their factory on launch and destroyed on exit, so an app that
-is not running costs nothing but its `AppInfo`. Anything that must survive lives
-in `Settings`.
+The factory builds an app on launch, and `AppManager` destroys it on exit. An
+app that is not running uses only the memory of its `AppInfo`. Keep anything
+that must survive exit in `Settings`.
 
 ## 2. Capabilities arbitrate the hardware
 
-The StickS3 has peripherals that are actively hostile to one another:
+Several StickS3 peripherals conflict with one another:
 
-- the microphone **cannot record** while the speaker amplifier is powered;
-- PORT.A needs the `EXT_5V` rail that M5Unified deliberately switches **off** at
-  boot;
-- the infrared receiver **reads nothing** while the speaker amplifier is powered,
+- the microphone records nothing while the speaker amplifier is powered;
+- PORT.A needs the `EXT_5V` rail, and M5Unified switches that rail off at boot;
+- the infrared receiver reads nothing while the speaker amplifier is powered,
   and the infrared LED and receiver sit on `EXT_5V` too;
 - WiFi and BLE share one 2.4 GHz front end, so running both halves each one's
-  rate;
-- and one rule is a preference rather than a hazard. Library Mode, the
-  device-wide silence switch on SYSTEM, is enforced in the same place, because a
-  decision every tool must obey cannot be left to every tool.
+  rate.
 
-Left to each app, that knowledge gets copied, drifts, and eventually an audio
-app ships that silently breaks a recording app. So apps do not touch
-peripherals. They *declare* what they need:
+The capability rules also enforce Library Mode, the device-wide silence switch
+on SYSTEM.
+Each app declares the peripherals it needs, and the framework acquires them:
 
 ```cpp
 .needs = Cap::Display | Cap::Imu,
 ```
 
-`AppManager` hands that mask to `ServiceHub::applyCaps()` before `onStart()` and
-clears it after `onStop()`. All the sequencing lives in one function:
+`AppManager` passes that mask to `ServiceHub::applyCaps()` before `onStart()`
+and clears it after `onStop()`. One function holds every conflict rule:
 
 ```cpp
 CapMask expandImplied(CapMask want, bool libraryMode) {
@@ -93,198 +85,181 @@ CapMask expandImplied(CapMask want, bool libraryMode) {
 }
 ```
 
-Striking the bit, rather than letting the speaker's `begin()` fail quietly, is
-what keeps `_active` truthful: turning Library Mode off later is a change of
-mask, so the next request really does start the speaker instead of finding it
-already marked acquired.
+A conflict removes the bit from the mask, so `_active` lists only peripherals
+that started. When the user turns Library Mode off, the mask changes and the
+next request starts the speaker.
 
-Releases happen before acquisitions, so the conflicting peripheral is always
-freed before its replacement is claimed. `EXT_5V` is refcounted in
-`PowerService`, so two consumers cannot switch the rail out from under each
-other, and it is sequenced explicitly rather than by bit position. Power rails
-come up before anything that sits on them and go down after, because a PORT.A
-module addressed before its supply arrives answers no scan.
+`applyCaps()` releases before it acquires, so a conflicting peripheral is freed
+before its replacement starts. `PowerService` refcounts `EXT_5V`, so one
+consumer cannot switch the rail off while another still uses it. `applyCaps()`
+sequences `EXT_5V` explicitly; other capabilities follow bit position.
 
-**Release what you did not acquire.** `applyCaps()` works on the difference
-between the wanted set and `_active`, which quietly assumes `_active = 0` means
-"all hardware is off". That is an assumption about state this code does not own,
-and on this board it is wrong: the speaker amplifier is a latched bit in the
-M5PM1 PMIC (register `0x11` bit 3), and the PMIC keeps its state across an ESP32
-reset. One beep in a previous session leaves the amplifier enabled at the next
-boot, and nothing in the release path clears it, because nothing acquired it. So
-`ServiceHub::begin()` drives the amplifier down explicitly to establish a
-baseline rather than trusting that clearing a bit released anything. Any future
-peripheral whose state outlives a reset needs the same treatment, and so does a
-pin a library leaves driven: M5Unified leaves G46, the infrared LED, high, so
-`ServiceHub::begin()` drives it low. Acquiring `Cap::Ir` drives the amplifier
-down again: a speaker start that fails leaves it raised while `AudioService`
-records it as off.
+A rail comes up before anything on it and goes down after. A PORT.A module
+scanned before its supply is up does not answer.
 
-**A rail is a dependency, not a decoration.** `Cap::PortA` implies `Cap::Ext5V`
-because PORT.A's red wire *is* the EXT_5V rail. Without the implication the bus
-opens onto an unpowered module, the scan comes back empty, and the app reports a
-wiring fault that does not exist. Whenever a capability's
-hardware lives on a switched supply, the implication belongs in `expandImplied`
-rather than in the app that noticed it first. `Cap::Ir` implies the rail for the
-same reason.
+**Release what you did not acquire.** `applyCaps()` acts on the difference
+between the wanted set and `_active`, and treats `_active = 0` as all hardware
+off. The M5PM1 PMIC keeps the speaker amplifier bit (register `0x11` bit 3)
+across an ESP32 reset. A beep in one session therefore leaves the amplifier on
+at the next boot.
 
-**To add a peripheral:** add a bit to `Cap`, add a case to
-`ServiceHub::acquire`/`release`, and add any conflict rule to `expandImplied`.
-Nothing else changes. A driver only one app uses can be owned by that app; the bit still
-carries the rail and the conflicts.
+`ServiceHub::begin()` drives the amplifier down explicitly. It also drives G46,
+the infrared LED, low, because M5Unified leaves it high. Treat any new
+peripheral whose state survives a reset, or any pin a library leaves driven, the
+same way.
 
-An app that needs a peripheral only sometimes calls `apps().requestCaps(extra)`
-rather than declaring it permanently. Audio the user can switch off, and a radio
-used on one screen, are both this case. The declared set is restored when the
-next app starts, so a forgotten release cannot leak a peripheral into another
-app. The level uses this to drop the speaker entirely when its tone is off,
-which matters on a 250 mAh cell.
+Acquiring `Cap::Ir` drives the amplifier down again. A failed speaker start
+leaves the amplifier raised while `AudioService` records it as off.
 
-One trap worth knowing, because it fails silently: `M5.begin()` only
-*configures* the speaker and microphone when `cfg.internal_spk` / `internal_mic`
-are true. It does not start them. Leave those false and the I2S pins are never
-committed, so a later `Speaker.begin()` has nothing to work with and simply
-makes no sound. Both are true in [main.cpp](../src/main.cpp); power is still
-claimed on demand.
+**Imply the rail a peripheral is powered from.** `Cap::PortA` and `Cap::Ir`
+imply `Cap::Ext5V`, because their hardware runs on that rail. PORT.A's red wire
+is the EXT_5V rail. Without the implication a scan finds an unpowered module,
+and the app reports a wiring fault that does not exist. For any capability on a
+switched supply, add the implication to `expandImplied`.
+
+**To add a peripheral**, add a bit to `Cap`, a case to
+`ServiceHub::acquire`/`release`, and any conflict rule to `expandImplied`. A
+driver that only one app uses can belong to that app. The bit still carries the rail and the
+conflicts.
+
+An app that needs a peripheral only some of the time calls
+`apps().requestCaps(extra)`, for example for audio the user can switch off or a
+radio used on one screen. The next app start restores the declared set, so a
+forgotten release cannot carry a peripheral into another app. The level drops
+the speaker this way when its tone is off.
+
+Keep `cfg.internal_spk` and `internal_mic` true, as [main.cpp](../src/main.cpp)
+does. `M5.begin()` then configures the speaker and microphone without starting
+them, and `ServiceHub` still claims power on demand. If they are false, the I2S pins are
+never set, and a later `Speaker.begin()` makes no sound and reports no error.
 
 ### Pages register themselves too
 
-The web console has the same shape. `src/web/` owns the socket, the captive
-portal and one stylesheet; a page is a function beside the feature whose data it
-shows, ending in `SD_REGISTER_PAGE`. Routes, buttons and footer links are all
-derived from that registry, so deleting a feature's directory deletes its pages
-and its place in every other page's navigation.
+In the web console, `src/web/` owns the socket, the captive portal and one
+stylesheet. A page is a function beside the feature whose data it shows, in a
+file ending in `SD_REGISTER_PAGE`. Routes, buttons and footer links all come
+from that registry, so deleting a feature's directory removes its pages and
+every link to them.
 
 The front page belongs to the base. `web/IndexPage.cpp` serves the device's raw
-readings and a button for every registered page, so a firmware with no apps in
-it still answers a phone. It was NOTES' form for as long as NOTES was the only
-app that wanted a network, which meant deleting that app took the console's root
-page with it.
+readings and a button for every registered page, so a firmware with no apps
+still serves a page to a phone.
 
 See [writing-apps.md](writing-apps.md#adding-a-page-to-the-console).
 
-## 3. One frame, one owner
+## 3. AppManager owns the frame
 
-Apps never draw to the panel. `AppManager` owns a single `ui::Canvas`
-(a 16-bit `M5Canvas`, 240×135 ≈ 64 KB, allocated in internal SRAM with a PSRAM
-fallback), and each frame it:
+`AppManager` owns a single `ui::Canvas` (a 16-bit `M5Canvas`, 240×135 ≈ 64 KB,
+allocated in internal SRAM with a PSRAM fallback). Apps draw into it and never
+to the panel. Each frame, `AppManager`:
 
 1. clears the canvas,
 2. draws the status bar (title, badge, battery),
 3. calls `app->onDraw(canvas)`,
 4. draws the footer hints and any toast,
-5. pushes the whole sprite in one go.
+5. pushes the whole sprite to the panel at once.
 
-Nothing tears, every app gets the same chrome for free, and the shell can be
-restyled in one place. Portrait and landscape need the same number of bytes, so
-a rotation change frees and reallocates the same block rather than fragmenting
-the heap.
+Portrait and landscape need the same number of bytes, so a rotation change frees
+and reallocates a block of the same size and does not fragment the heap.
 
 ### Presentation is the app's, until the next app starts
 
-`setRotation()` and `setChrome()` let an app reorient itself to how it is being
-held. Both are overrides rather than settings. `startApp()` restores the declared
-rotation and puts the chrome back, so an app that turned the device sideways and
-then exited cannot leave it that way for the one after it.
+`setRotation()` and `setChrome()` let an app adapt to how the device is
+held. Both are temporary overrides.
+`startApp()` restores the declared rotation and the chrome for the next app.
 
-Call them from `onTick`, never `onDraw`. Changing rotation frees and reallocates
-the frame buffer, and doing that half way through a frame pushes a buffer that is
-no longer the shape the panel expects.
+Call them from `onTick`, never from `onDraw`. A rotation change reallocates the
+frame buffer, and doing it mid-frame pushes a buffer in the wrong shape for the
+panel.
 
 ## 4. Scheduling
 
-`AppInfo` carries `tickHz` and `drawHz` separately, because instruments need
-them separate. The level samples at 200 Hz (faster than the BMI270 emits, so no
-sample is ever missed) and draws at 25 Hz. A menu can tick at 20 Hz and draw at
-20 Hz. `onTick` receives the true elapsed microseconds, not the nominal period.
+Each app sets `tickHz` and `drawHz` separately. The level ticks at 200 Hz,
+above the BMI270's output rate, and draws at 25 Hz. A menu can tick and draw at
+20 Hz. `onTick` receives the measured elapsed microseconds, not the nominal
+period.
 
-`cpuMhz` sits alongside them and is asserted on every app start, before the
-capabilities, so a clock raised for one tool cannot leak into the next and never
-moves under a radio that has just come up. It defaults to 240 - what every app
-ran at before the field existed - so a tool's timing is its own to state rather
-than the framework's to decide for it. The launcher, HELP and GAMES ask for 160
-and idle at 27.6 mA rather than 32.9; APB is a fixed 80 MHz on the S3 whatever
-the core does, so display SPI and I2S are unaffected by the choice.
+`AppInfo::cpuMhz` sets the core clock. `startApp()` applies it on every app
+start, before the capabilities, so one tool's clock never carries into the next
+and never changes under a radio that has just started. It defaults to 240 MHz.
 
-`dimAfterSec` is the same idea for the panel: the framework's idle ladder dims at
-45 s unless the app states otherwise, because a tool that is carried and listened
-to rather than watched has the largest load on the cell lit for nobody. Blanking
-stays at three minutes, or a minute past the dim if an app asks for one later
-than that.
+The launcher, HELP and GAMES use 160 MHz and idle at 27.6 mA instead of
+32.9 mA. APB stays at 80 MHz on the S3 at any core clock, so display SPI and I2S
+timing do not change.
 
-The main loop is single-threaded on purpose: no locks, no races, and an app
-whose maths is deterministic stays deterministic. Apps that genuinely need
-concurrency can spawn their own FreeRTOS task.
+`dimAfterSec` sets when the panel dims. The default is 45 s. The panel blanks at
+three minutes, or one minute after the dim if that is later.
 
-`AppManager::suspendDrawing()` exists so an app can silence the SPI bus - to keep
-display traffic out of a measurement, or to stop a frame push costing samples an
-app cannot afford to lose. It takes a duration rather than a flag on purpose, and
-an app that re-arms it every tick until some condition is met has built a way to
-freeze the panel with no error and no log. **Whatever re-arms it needs a
-deadline**: bound the hold, release the panel when the deadline passes, and put
-the reason on screen. A slow instrument that says why is fine; a stopped one that
-says nothing is a bug report that costs a round trip to diagnose.
+The main loop runs on one thread and uses no locks. An app that needs
+concurrency can start its own FreeRTOS task.
+
+`AppManager::suspendDrawing()` stops frame pushes for a given duration. Use it to
+keep display SPI traffic out of a measurement, or to stop a frame push from
+costing samples. An app that re-arms it every tick until a condition is met
+freezes the panel with no error and no log.
+
+Give any code that re-arms it a deadline. Limit the hold, release the panel when
+the deadline passes, and show the reason on screen.
 
 ### The backlight comes down on its own
 
-The panel is the largest single load on a 250 mAh cell, and for a long time
-nothing ever turned it down: whatever brightness the last app set ran until the
-battery was flat. `AppManager` now dims to a glow at 45 seconds idle and blanks
-at three minutes, restoring whatever brightness was in force when it starts.
+The panel is the largest single load on the 250 mAh cell. By default
+`AppManager` dims it after 30 seconds idle and blanks it after two minutes.
+SYSTEM's SCREEN page sets both times, and an app can set its own dim time in
+`AppInfo::dimAfterSec`. On wake the panel returns to the brightness it had
+before the dim.
 
-**Only the panel sleeps.** The app underneath is never told, never stopped and
-never loses a capability - a ride goes on recording, a night goes on logging,
-the web server goes on answering. What stops is the frame push, which while the
-panel is dark is 64 KB of SPI nobody is looking at.
+Dimming and blanking affect only the panel. The app keeps running with all its
+capabilities and gets no notice, so a recording, a log or the web server
+continues. Blanking stops the 64 KB frame push over SPI.
 
-The idle clock lives in `MoodService`, and it resets on a press. The press that wakes a blanked panel is spent doing exactly that
-and is not delivered to the app. Pressing `A` to see how a recording is getting
-on must not also stop it.
+`MoodService` keeps the idle clock. A press resets it. The press that wakes a blanked panel only wakes it and
+does not reach the app, so pressing `A` to check a recording does not stop it.
 
-## 5. Input is a grammar, not a pin
+## 5. Input uses one grammar
 
-Two buttons is not many. `InputService` builds a state machine on M5Unified's
-debounced state and fixes the grammar device-wide:
+The device has two buttons. `InputService` runs a state machine on M5Unified's
+debounced button state and fixes one gesture grammar for the whole device:
 
 | gesture | meaning |
 |---|---|
 | `A` click | primary action, app-defined |
 | `A` hold | secondary action, app-defined (auto-repeats) |
 | `B` click | secondary / cycle, app-defined |
-| `B` hold | **BACK** — enforced by the framework |
-| `A`+`B` together | **MENU** — enforced by the framework |
+| `B` hold | **BACK** (enforced by the framework) |
+| `A`+`B` together | **MENU** (enforced by the framework) |
 
-`Back` and `Menu` are synthesised centrally and handled by `AppManager` when an
-app does not consume them, so **no app can ever trap the user**. That matters on
-a device with no home button. Events are queued rather than
-dispatched from the poll, so an app can be torn down mid-gesture without an
-event landing on a destroyed object.
+The framework synthesises `Back` and `Menu`, and `AppManager` handles them when
+the app does not consume them. The user can therefore always leave an app. Events
+go through a queue, so an app can be destroyed mid-gesture without an event
+reaching the destroyed object.
 
 ## 6. Persistence is namespaced
 
-`Settings` wraps NVS with the app's `AppInfo::id` as the namespace, so two apps
-cannot collide on a key and removing one cannot corrupt another's state. Blobs
-are length-checked and the records carry a magic and a version, so a struct that
-changes shape is ignored rather than misread.
+`Settings` wraps NVS and uses the app's `AppInfo::id` as the namespace, so apps
+cannot share a key or corrupt each other's state. `Settings` checks each blob's
+length, and each record carries a magic number and a version, so a struct that
+changes shape is ignored instead of misread.
 
 ---
 
 ## Testing
 
-`mathx/` has no Arduino dependency, so the parts where correctness is
-non-obvious run on the host:
+`mathx/` holds the code whose correctness the screen cannot show. It has no
+Arduino dependency, so its tests run on the host:
 
 ```bash
 pio test -e native
 ```
 
-The inclinometer suite checks the claims the level app makes — that flip
-calibration recovers a known bias and scale, that the reversal method separates
-instrument error from surface slope, that the protractor is independent of the
-rotation axis, and end-to-end that bias + scale error + misalignment + noise
-together still land inside a tenth of a degree. An instrument validated only by
-eyeballing a screen is an instrument nobody should trust.
+The inclinometer suite checks the claims the level app makes:
+
+- flip calibration recovers a known bias and scale;
+- the reversal method separates instrument error from surface slope;
+- the protractor result does not depend on the rotation axis;
+- end to end, bias, scale error, misalignment and noise together stay within a
+  tenth of a degree.
 
 ## Adding a tool
 
-See [writing-apps.md](writing-apps.md). The short version is: one file.
+A tool is one file. See [writing-apps.md](writing-apps.md).

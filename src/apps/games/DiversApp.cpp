@@ -1,16 +1,14 @@
 // -----------------------------------------------------------------------------
-//  DIVERS, an arcade game.
+//  DIVERS: an arcade game.
 //
-//  Tilt to control the ship; the gun fires by itself, one bullet at a time.
-//  The game rules are contained in the `mathx/Divers.h` and tested on the 
-//  host. This file handles hardware interaction such as movements of the 
-//  ship's position, the buttons, and the drawing.
+//  Tilt to steer the ship; the gun fires by itself, one volley at a time. The
+//  game rules live in mathx/Divers.h and are tested on the host. This file
+//  reads the tilt and the buttons and draws the game.
 //
-//  The tilt is ABSOLUTE. The tilt angle controls the position of the ship. 
-//  The gyro is fused in to smooth movements; see the filter below. 
-//  Pressing A sets the current angle as straight ahead. The zero is also 
-//  taken at the start of each round, so the game starts centered to position 
-//  you are holding the device.
+//  The tilt is ABSOLUTE, so the angle sets the ship's position. The gyro is
+//  fused in to smooth the movement (see sampleTilt). Press A to make the
+//  current angle straight ahead. Each game also captures the zero at its
+//  start, so the ship starts centred wherever the device is held.
 //
 // -----------------------------------------------------------------------------
 #include "core/App.h"
@@ -34,17 +32,18 @@ constexpr const char* kKeyBest = "best";
 constexpr const char* kKeyWave = "wave";
 
 // -- the palette --------------------------------------------------------------
-//  Arcade colors based on scores: red aliens is worth more than blue ones.
+//  Colour follows value. From lowest score to highest, the kinds are blue,
+//  purple, red and the flagship.
 constexpr uint16_t kBlue   = ui::rgb(0x5A, 0x9C, 0xFF);
 constexpr uint16_t kPurple = ui::rgb(0xB0, 0x8B, 0xFF);
 constexpr uint16_t kRed    = ui::theme::kErr;
 constexpr uint16_t kBoss   = ui::theme::kAccent;
 
 // -- the sprites --------------------------------------------------------------
-//  One byte a row, high bit on the left. drawBitmap draws a whole sprite in one
-//  call instead of about fifty pixel writes.
+//  Each sprite is one byte per row, high bit on the left, for drawBitmap.
 //
-//  Each sprite size is asserted against its collision box in mathx/Divers.h.
+//  The static_asserts below check each sprite size against its collision box
+//  in mathx/Divers.h.
 constexpr int kAlienSpriteW   = 8, kAlienSpriteH   = 7;
 constexpr int kShipSpriteW    = 8, kShipSpriteH    = 8;
 constexpr int kCapsuleSpriteW = 7, kCapsuleSpriteH = 7;
@@ -99,16 +98,15 @@ constexpr uint8_t kShip[8] = {
     0b10000001,
 };
 
-/// The ship again at three pixels, for the lives left.
+/// The ship at 5 x 3 pixels, drawn once for each life left.
 constexpr uint8_t kPip[3] = {
     0b00100000,
     0b01110000,
     0b11111000,
 };
 
-/// A capsule: a ring round a solid core, so it reads as a thing to collect
-/// rather than a thing to avoid. Different upgrades indicated by color. Seven
-/// wide, which is the width it is caught at.
+/// A capsule is a ring round a solid core, and its colour shows the upgrade.
+/// It is seven pixels wide, the width it is caught at.
 constexpr uint8_t kCapsule[7] = {
     0b01111100,
     0b10000010,
@@ -119,13 +117,12 @@ constexpr uint8_t kCapsule[7] = {
     0b01111100,
 };
 
-/// Cyan means width and amber means rate, on the capsule and on its clock. A
-/// seven-pixel sprite has room for colour and nothing else.
+/// Cyan means width and amber means rate, on the capsule and on its clock.
 constexpr uint16_t kWidthColour = ui::theme::kCyan;
 constexpr uint16_t kRateColour  = ui::theme::kAccent;
 
 // -- the starfield ------------------------------------------------------------
-//  Twenty-four pixels at three speeds on the background for sense of flying.
+//  Twenty-four background pixels scroll down at three speeds.
 constexpr int kStars = 24;
 
 const uint8_t* spriteFor(G::AlienKind k) {
@@ -153,11 +150,10 @@ constexpr AppInfo kInfo{
     .group    = "PLAY",
     .parent   = "games",
     .needs    = Cap::Display | Cap::Imu,
-    // Portrait gives 240 rows of empty panel above the ship, which is where the
-    // game happens.
+    // Portrait gives the game 240 rows of panel.
     .rotation = 0,
-    // A full frame is 65 kB down a 40 MHz bus and takes 13 ms to draw, so
-    // drawing faster than 30 Hz buys nothing. The physics still runs at 60.
+    // A full frame is 65 kB over a 40 MHz bus and takes 13 ms to draw, so
+    // drawing above 30 Hz gains nothing. The physics runs at 60 Hz.
     .tickHz   = 60,
     .drawHz   = 30,
     .accent   = ui::theme::kCyan,
@@ -178,8 +174,7 @@ public:
         _bestWave = static_cast<uint32_t>(s.getInt(kKeyWave, 0));
 
         for (int i = 0; i < kStars; ++i) {
-            // A fixed pattern. The field repeats every wrap whatever the seed,
-            // so a random one would differ only on the first pass.
+            // The stars start in a fixed pattern.
             _star[i].x = static_cast<uint8_t>((i * 47 + 13) % G::kFieldW);
             _star[i].y = static_cast<float>((i * 91 + 7) % G::kFieldH);
             _star[i].v = 10.0f + static_cast<float>(i % 3) * 14.0f;
@@ -213,9 +208,8 @@ public:
             _zeroDeg = _rollDeg;   // this is straight ahead now
             return true;
         }
-        // Swallow the rest of a hold on A and nothing more. MENU arrives as
-        // an A event, so an app that eats every A event cannot be left by the
-        // chord.
+        // Swallow only the rest of a hold on A. MENU arrives as an A event, and
+        // an app that swallows every A event cannot be left with the chord.
         if (ev.is(Btn::A, EvType::Repeat) || ev.is(Btn::A, EvType::Release))
             return true;
         return false;
@@ -227,11 +221,9 @@ public:
         const float dt = static_cast<float>(dtUs) * 1e-6f;
         if (_screen != kPlay || _paused) return;
 
-        // The gun fires itself and a steady hand barely stirs the IMU, so
-        // without this the panel dims mid-wave. Only while the game runs: on
-        // the title, paused or over, the framework's own idle clock applies.
-        // An abandoned game reaches GAME OVER by itself, so a device put down
-        // still goes dark.
+        // Mark the device as in use while a game runs, or the panel dims
+        // mid-wave under a steady hand. An abandoned game reaches GAME OVER by
+        // itself, so a device put down still goes dark.
         if (!_game.over()) services().mood().noteUse();
 
         stepStars(dt);
@@ -257,9 +249,9 @@ private:
     };
 
     // -- sensing -------------------------------------------------------------
-    /// Fuses the gyro and the accelerometer; the filter is in Divers.h. It runs
-    /// at the sensor's rate rather than the tick's, because the gyro half is an
-    /// integral and a late sample still describes the interval it covers.
+    /// Fuses the gyro and the accelerometer with the filter in Divers.h. It
+    /// steps once per IMU sample, with `dt` from the sample timestamps, so a
+    /// late sample still covers its whole interval.
     void sampleTilt() {
         auto& imu = services().imu();
         if (!imu.poll()) return;
@@ -268,8 +260,8 @@ private:
         const uint32_t us  = imu.lastSampleUs();
 
         if (!_tiltReady) {
-            // Start where the hand is. Starting at level would slide the ship
-            // across the panel over the first tenth of a second.
+            // Start the angle and the zero where the hand is. Starting at level
+            // would slide the ship across the panel in the first 0.1 s.
             _rollDeg   = raw;
             _zeroDeg   = raw;
             _tiltReady = true;
@@ -285,9 +277,9 @@ private:
         logTilt(raw);
     }
 
-    /// Prints what each half of the filter believes, for tuning G::kGyroSign
-    /// and G::kFuseTauSec against a real hand. Compiled out at the default log
-    /// level.
+    /// Logs the accelerometer angle, the fused angle, the gyro rate and the
+    /// zero once a second, for tuning G::kGyroSign and G::kFuseTauSec by hand.
+    /// It compiles only at SD_LOG_LEVEL 4 or higher.
     void logTilt(float raw) const {
 #if SD_LOG_LEVEL >= 4
         static uint32_t nextMs = 0;
@@ -312,8 +304,8 @@ private:
 
     // -- game ----------------------------------------------------------------
     void startGame() {
-        // micros() at a press is unpredictable, and the counter separates two
-        // games started in the same microsecond.
+        // Seed from micros() at the press, mixed with a game counter so two
+        // games started in the same microsecond differ.
         _game.reset(micros() ^ (++_games * 2654435761u));
         _zeroDeg = _rollDeg;   // however it is being held right now
         _paused  = false;
@@ -323,8 +315,8 @@ private:
         apps().setChrome(false);
     }
 
-    /// Writes only on a new best, and only once a game. NVS is flash and this
-    /// runs from a tick.
+    /// Writes only on a new best, at most once per game. NVS is flash, and
+    /// this runs from a tick.
     void saveBest() {
         const uint32_t score = static_cast<uint32_t>(_game.score());
         if (_saved || score == 0 || score <= _best) return;
@@ -392,12 +384,8 @@ private:
         }
     }
 
-    /// The two clocks run along the bottom rows, under the ship. No alien
-    /// reaches those rows, so they cover nothing, and they can be read without
-    /// looking away from the fight.
-    ///
-    /// The tier shows as a number of segments rather than a figure. The HUD has
-    /// no room for "W2" beside a six-digit score.
+    /// Draws the two power-up clocks along the bottom rows, under the ship,
+    /// where no alien reaches. Each bar shows its tier as that many segments.
     void drawPowerClocks(ui::Canvas& c) {
         clockBar(c, c.h() - 4, _game.widthLeft01(), _game.widthTier(), kWidthColour);
         clockBar(c, c.h() - 2, _game.rateLeft01(), _game.rateTier(), kRateColour);
@@ -462,8 +450,7 @@ private:
         for (int i = 0; i < G::kMaxBlasts; ++i) {
             const G::Blast& b = _game.blast(i);
             if (!b.alive) continue;
-            // A ring that opens and fades. Two circles read as an explosion at
-            // this size and cost less than a sprite sequence.
+            // Draw a ring that opens and fades.
             const float t = b.age / G::kBlastSec;
             const int   r = 2 + static_cast<int>(t * 6.0f);
             c.drawCircle(static_cast<int>(b.x), static_cast<int>(b.y), r,
@@ -483,13 +470,13 @@ private:
         c.textf(c.w() / 2, G::kHudH / 2, ui::theme::kCyan, &fonts::Font0,
                 middle_center, "W%d", _game.wave());
 
-        // Lives show as ships rather than a number, read at a glance mid-dive.
+        // Draw one small ship for each life left.
         for (int i = 0; i < _game.lives(); ++i)
             c.drawBitmap(c.w() - 6 - i * 7, 2, kPip, 5, 3, ui::theme::kCyan);
 
     }
 
-    /// The one line that says what the game is doing when it is not playing.
+    /// Draws the banner for PAUSED, READY, WAVE CLEAR and GAME OVER.
     void drawOverlay(ui::Canvas& c) {
         const int mid = G::kFieldH / 2;
 
@@ -503,8 +490,6 @@ private:
         switch (_game.phase()) {
             case G::Phase::Ready:
                 banner(c, mid, "READY", ui::theme::kCyan);
-                // The shape is named because it is what changed, and a player
-                // who cannot name it cannot learn it.
                 c.textf(c.w() / 2, mid + 18, ui::theme::kDim, &fonts::Font0,
                         middle_center, "WAVE %d   %s", _game.wave(),
                         _game.shape().name);

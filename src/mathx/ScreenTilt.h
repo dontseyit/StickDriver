@@ -1,15 +1,15 @@
 #pragma once
 // -----------------------------------------------------------------------------
-//  A level reading in screen directions.
+//  Converts a level reading to screen directions.
 //
-//  M5Unified hands out the StickS3's axes already turned to the board. At
-//  rotation 1, the landscape every tool except DIVERS and the launcher draws
-//  at, they point:
+//  M5Unified reports the StickS3's axes already rotated to the board. At
+//  rotation 1, the landscape used by every tool except DIVERS and the launcher,
+//  the axes point:
 //
 //      screen-right = -Y      screen-up = +X      out of the screen = +Z
 //
-//  The frame is measured on the device. The inclinometer works in body axes;
-//  this file is the one place that turns them into left, right, up and down.
+//  This frame was measured on the device. The inclinometer works in body axes,
+//  and only this file converts them to left, right, up and down.
 // -----------------------------------------------------------------------------
 #include "mathx/Inclinometer.h"
 
@@ -21,11 +21,12 @@ struct ScreenTilt {
     float up     = 0.0f;  ///< deg, positive when the screen's top edge is high
 };
 
-/// `tiltA` and `tiltB` in the order `face.planeAxes()` gives them.
+/// Maps `tiltA` and `tiltB`, in the order `face.planeAxes()` gives them, to
+/// screen directions.
 ///
-/// Whichever screen axis points at the sky drops out, and the out-of-screen
-/// axis takes its slot, positive towards right or up. Upright, `up` is then the
-/// screen leaning back; on its end, `across` is.
+/// The screen axis that points up drops out, and the out-of-screen axis takes
+/// its slot, positive towards right or up. Upright, `up` is then the screen
+/// leaning back. On its end, `across` is the screen leaning back.
 inline ScreenTilt screenTilt(const Face& face, float tiltA, float tiltB) {
     int a, b;
     face.planeAxes(a, b);
@@ -37,7 +38,7 @@ inline ScreenTilt screenTilt(const Face& face, float tiltA, float tiltB) {
     return t;
 }
 
-/// How the device is resting, for the pose `face` names.
+/// Returns the name of the resting pose that `face` describes.
 inline const char* poseName(const Face& face) {
     switch (face.axis) {
         case 0:  return (face.sign > 0) ? "UPRIGHT" : "UPSIDE DOWN";

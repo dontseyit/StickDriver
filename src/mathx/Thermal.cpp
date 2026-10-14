@@ -10,9 +10,9 @@ float clampf(float v, float lo, float hi) {
     return (v < lo) ? lo : (v > hi) ? hi : v;
 }
 
-/// Time constant of the smoothed die temperature the plateau test reads. Long
-/// enough that one noisy sample cannot end the climb, short enough not to lag
-/// the climb it is watching.
+/// Time constant of the smoothed die temperature the plateau test reads. It is
+/// long enough that one noisy sample cannot end the climb, and short enough to
+/// keep up with the climb.
 constexpr float kSlowTauSec = 30.0f;
 
 }  // namespace
@@ -40,8 +40,8 @@ const char* tempSourcePart(TempSource s) {
 void ThermalReading::set(TempSource s, float celsius) {
     const int i = static_cast<int>(s);
     if (i < 0 || i >= kTempSourceCount) return;
-    // A die that reports NaN did not report. Letting one through would poison
-    // every comparison below, silently and in both directions.
+    // Treat NaN or an out-of-range value as no report. A NaN would silently
+    // corrupt every comparison below.
     if (!(celsius > -100.0f && celsius < 200.0f)) return;
     c[i]  = celsius;
     ok[i] = true;
@@ -123,14 +123,13 @@ void ThermalModel::setPlateau(float c, bool learned) {
 }
 
 float ThermalModel::riseC() const {
-    // Bounded by what actually happened. The lag below predicts a climb toward
-    // the plateau, and a board that has not climbed has not heated itself: one
-    // switched on cold and left idle with the screen dim reaches nowhere near
-    // the plateau, and subtracting one it never earned would walk the answer
-    // steadily downward.
+    // On a possibly-cold session, cap the modelled rise at the observed climb.
+    // The lag in update() predicts a climb toward the plateau. A board switched
+    // on cold and left idle with the screen dim gets nowhere near it, and an
+    // uncapped rise would overstate its self-heating.
     //
-    // Against the running MAXIMUM, not the current climb: carrying a warmed
-    // board into a cold room drops the dies without undoing the heat in them.
+    // Cap at the running MAXIMUM climb. Carrying a warm board into a cold room
+    // lowers the dies but leaves the self-heating in them.
     if (!_mayBeCold) return _rise;
     return (_rise < _maxClimb) ? _rise : _maxClimb;
 }
@@ -145,8 +144,8 @@ void ThermalModel::update(const ThermalReading& r, float dt, uint32_t atSec) {
         _anchorC     = _die;
         _slowDie     = _die;
         _sinceAnchor = 0.0f;
-        // A session that might have started cold begins with nothing
-        // dissipated; one that certainly did not begins already warmed through.
+        // A session that may have started cold begins with zero rise. Any other
+        // session begins at the plateau.
         _rise = _mayBeCold ? 0.0f : _plateau;
         _have = true;
         return;
@@ -155,14 +154,11 @@ void ThermalModel::update(const ThermalReading& r, float dt, uint32_t atSec) {
     _sinceAnchor += dt;
 
     // -- the rise ------------------------------------------------------------
-    // First-order lag toward the plateau. Modelled rather than read off the
-    // climb, because the two differ where it matters: a board thirty seconds
-    // off a cold start has climbed nothing and made none of its own heat, and
-    // "how much of this did I do to myself" needs a small answer then and a
-    // large one an hour later.
+    // The rise follows a first-order lag toward the plateau. It is small thirty
+    // seconds after a cold start and close to the plateau an hour later.
     _rise += (_plateau - _rise) * (1.0f - std::exp(-dt / kWarmupTauSec));
 
-    // -- has this session proved itself cold? --------------------------------
+    // -- cold-start detection ------------------------------------------------
     const float climb = _die - _anchorC;
     if (climb > _maxClimb) _maxClimb = climb;
 
@@ -170,8 +166,8 @@ void ThermalModel::update(const ThermalReading& r, float dt, uint32_t atSec) {
         if (_maxClimb >= kColdRiseC) {
             _anchored = true;
         } else if (_sinceAnchor >= static_cast<float>(kColdVerdictSec)) {
-            // Long enough that a cold board would have climbed. It did not, so
-            // it was already warm: drop the anchor and lean on the plateau.
+            // A cold board would have climbed by now. This one did not, so it
+            // started warm. Drop the anchor and use the plateau.
             _mayBeCold = false;
             _rise      = _plateau;
         }
@@ -181,8 +177,8 @@ void ThermalModel::update(const ThermalReading& r, float dt, uint32_t atSec) {
     const float prevSlow = _slowDie;
     _slowDie += (_die - _slowDie) * (1.0f - std::exp(-dt / kSlowTauSec));
     const float rate = (_slowDie - prevSlow) * (60.0f / dt);
-    // Smoothed again: the rate is a difference of two smoothed numbers and is
-    // noisy enough on its own to end the climb early by accident.
+    // Smooth the rate too. A difference of two smoothed values is still noisy
+    // enough to end the climb early.
     _ratePerMin += (rate - _ratePerMin) * 0.1f;
 
     if (_anchored && !_plateauDone && _sinceAnchor >= static_cast<float>(kPlateauMinSec) &&
@@ -193,14 +189,13 @@ void ThermalModel::update(const ThermalReading& r, float dt, uint32_t atSec) {
 
 void ThermalModel::learnPlateau(uint32_t) {
     const float observed = clampf(_maxClimb, 0.0f, kMaxPlateauC);
-    // The climb has stopped and the session started at the room's temperature,
-    // so the whole of that climb was its own.
+    // The climb has stopped and the session started at room temperature, so
+    // the whole climb is self-heating.
     _plateau     = _learned ? (_plateau + (observed - _plateau) * kPlateauBlend)
                             : observed;
     _learned     = true;
     _plateauDone = true;
-    // The rise the model carries is now known to be exactly the climb, so it is
-    // set rather than left to converge on the new plateau.
+    // The rise now equals the observed climb, so set it directly.
     _rise = observed;
 }
 

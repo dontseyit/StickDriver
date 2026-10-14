@@ -1,16 +1,14 @@
 #pragma once
 // -----------------------------------------------------------------------------
-//  MoodService - the base's idle timer.
+//  MoodService: the base's idle timer.
 //
-//  The framework keeps the time since the last press and says when an app
-//  opens, closes or is used. In the full firmware something listens to all of
-//  that and models how the device is doing; here the timer is the whole of it,
-//  because the timer is all the base reads back. AppManager dims the panel from
-//  idleSec() and nothing else asks this anything.
+//  AppManager reports each press and each app start and stop, and apps report
+//  use. The full firmware builds a mood model from these calls. This version
+//  keeps only the time since the last press. AppManager dims the panel from
+//  idleSec(), and nothing else reads this service.
 //
-//  Keep the signatures. An app written against the full firmware compiles here
-//  unchanged, and dropping a fuller implementation over this file is the whole
-//  of installing one.
+//  Keep the signatures. Apps written for the full firmware then compile here
+//  unchanged, and a fuller implementation installs by replacing this file.
 // -----------------------------------------------------------------------------
 #include "core/Event.h"
 

@@ -1,91 +1,88 @@
 #pragma once
 // -----------------------------------------------------------------------------
-//  NoteText - turning what a phone sent into something both ends can show.
+//  NoteText: normalises and escapes note text sent from a phone.
 //
-//  A note is written in a browser and read on a 240x135 panel. The browser will
-//  render anything; the panel has a bitmap font with 96 glyphs. So the text is
-//  normalised ONCE, on arrival, and both ends show the same normalised thing.
-//  Doing it on the way out would have the phone showing a note the device
-//  cannot, turning every non-ASCII character into a silent disagreement.
+//  A note is written in a browser and read on a 240x135 panel with a small
+//  bitmap font. The text is normalised ONCE, on arrival, so the phone and the
+//  panel show the same text. Normalising on output would let the phone show
+//  characters the device cannot.
 //
-//  The escaping is here rather than inline in the page because every note goes
-//  back out inside an HTML document. A note containing a `<` is ordinary, "temp
-//  < 5", and unescaped it eats the rest of the page including the form you
-//  would fix it with. It also GROWS: one apostrophe becomes five bytes, and an
-//  escape that fills its buffer mid-entity emits `&am`, which is worse than the
-//  character it was protecting against. So the writer below stops on whole
-//  entities only.
+//  Every note goes back out inside an HTML document, so it must be escaped. An
+//  unescaped `<`, as in "temp < 5", can turn the rest of the page into markup,
+//  including the form used to fix the note. Escaping GROWS the text: one
+//  apostrophe becomes five bytes. The writer below stops on whole entities, so
+//  a full buffer never ends in a partial one such as `&am`.
 //
-//  Hardware-free; unit-tested on the host.
+//  The code makes no hardware calls and is unit-tested on the host.
 // -----------------------------------------------------------------------------
 #include <cstddef>
 #include <cstdint>
 
 namespace sd {
 
-/// The longest note kept. Generous for a panel this size, some forty
-/// screenfuls at the smallest font, and small enough to hold in RAM whole.
+/// The longest note kept, in bytes. That is about forty screens at the
+/// smallest font, and a whole note fits in RAM.
 constexpr size_t kNoteMaxBytes = 2048;
 
-/// How much of the first line the list shows.
+/// How many bytes of the first line the list shows.
 ///
-/// Twenty-six because the list draws titles in the 8 px Turkish font from x=10,
-/// and 10 + 26*8 = 218, clear of the right margin and the scroll bar. A list
-/// row does not clip.
+/// The list draws titles in the 8 px Turkish font from x=10, and
+/// 10 + 26*8 = 218 stays clear of the right margin and the scroll bar. List
+/// rows do not clip, so a longer title overruns them.
 constexpr size_t kNoteTitleLen = 26;
 
-/// Placeholder for a byte the panel's font cannot draw. One per CHARACTER, not
-/// per byte: a UTF-8 sequence is a single thing somebody typed, and `???` for
-/// a three-byte glyph misreports how much was lost.
+/// Placeholder for a character the panel's font cannot draw. A multi-byte
+/// UTF-8 character gets one placeholder, so the count of `?` matches the
+/// characters lost.
 constexpr char kNoteUnprintable = '?';
 
-/// Normalises in place, returning the new length. Idempotent.
+/// Normalises `text` in place and returns the new length. Idempotent.
 ///
-/// `text` must have room for one byte past `len`: the result is shorter than
-/// the input in every case but one, and that one is equality.
+/// `text` must have room for one byte past `len` for the terminator. The result
+/// is never longer than the input.
 ///
-///  - CRLF and CR become LF, because a browser sends what its platform uses.
-///  - Tabs become spaces; the panel's font has no tab stop.
+///  - CRLF and CR become LF.
+///  - Tabs become spaces.
 ///  - Other control characters are dropped.
-///  - Anything outside ASCII becomes one kNoteUnprintable per character.
-///  - Trailing whitespace on every line goes, and so do blank lines at either
-///    end: a textarea contributes those by itself, and a blank first line costs
-///    a quarter of the panel.
+///  - A non-ASCII character the panel font cannot draw becomes one
+///    kNoteUnprintable.
+///  - Trailing whitespace on every line is removed, and so are blank lines at
+///    either end.
 size_t noteSanitise(char* text, size_t len);
 
-/// Whether a sanitised note has anything in it but whitespace.
+/// Returns true when a sanitised note holds anything besides whitespace.
 bool noteHasContent(const char* text);
 
-/// The first non-blank line, trimmed and cut to fit, with an ellipsis when it
-/// had to be cut. Always NUL-terminates; writes "(blank)" for nothing at all,
-/// because an empty list row looks like a drawing fault.
+/// Writes the first non-blank line, trimmed and cut to fit, with an ellipsis
+/// when cut. Always NUL-terminates. A note with no content gets "(blank)", so
+/// its list row is never empty.
 void noteTitle(const char* body, char* out, size_t cap);
 
-/// The filename a note id is stored under, without any directory: eight digits
-/// and ".txt". Needs 13 bytes.
+/// Writes the filename for note `id`, without a directory. The name is eight
+/// digits plus ".txt" and needs 13 bytes.
 void noteNameFor(uint32_t id, char* out, size_t cap);
 
-/// The id `name` encodes, accepting a path or a bare name. False for anything
-/// noteNameFor would not have produced.
+/// Parses the id that `name` encodes, from a path or a bare name. Returns false
+/// for any name noteNameFor() would not produce.
 ///
-/// Strict on purpose. `sscanf(base, "%8lu.txt", &id)` returns 1 for "7.bak",
-/// since a trailing literal that fails to match does not reduce the count of
-/// ASSIGNMENTS, so somebody else's file would be taken for a note, counted
-/// against the space in use, and would push the next id past it.
+/// Keep the parse strict. `sscanf(base, "%8lu.txt", &id)` returns 1 for
+/// "7.bak", because a failed trailing literal does not reduce the ASSIGNMENT
+/// count. With sscanf, a foreign file would count as a note, add to the space
+/// in use and push the next id past its number.
 bool noteIdFromName(const char* name, uint32_t& id);
 
-/// How many bytes htmlEscape would write, excluding the terminator.
+/// Returns how many bytes htmlEscape() would write, excluding the terminator.
 size_t htmlEscapedLen(const char* in);
 
 /// Escapes `in` into `out` for both element text and quoted attributes.
 ///
-/// Stops on a whole entity when `cap` runs out rather than emitting half of
-/// one, and always NUL-terminates. Returns bytes written.
+/// When `cap` runs out it stops after the last whole entity. It always
+/// NUL-terminates and returns the bytes written.
 ///
-/// `stoppedAt`, when given, receives where in the INPUT it got to, which is
-/// what makes this chunkable: a 2 KB note then needs no buffer at all. A caller
-/// looping on it must treat no progress as the end, or a `cap` too small for
-/// one entity spins.
+/// `stoppedAt`, when given, receives the position reached in the INPUT. Call
+/// it in a loop to escape a 2 KB note in chunks through a small buffer. Treat a
+/// call with no progress as the end, or the loop never ends when `cap` is too
+/// small for one entity.
 size_t htmlEscape(const char* in, char* out, size_t cap,
                   const char** stoppedAt = nullptr);
 

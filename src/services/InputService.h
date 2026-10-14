@@ -1,14 +1,13 @@
 #pragma once
 // -----------------------------------------------------------------------------
-//  InputService - the buttons, read.
+//  InputService turns button samples into input events.
 //
-//  Built on M5Unified's debounced button state, not raw GPIO. Every decision,
-//  click, hold, repeat and the A+B chord, is mathx/ButtonGrammar.h, host-tested
-//  against the finger sequences that used to go wrong; this file samples the
-//  hardware and hands the samples over.
+//  It reads M5Unified's debounced button state. mathx/ButtonGrammar.h decides
+//  every gesture (click, hold, repeat and the A+B chord) and has host tests.
+//  This file only samples the hardware and passes the samples on.
 //
-//  Events are queued rather than dispatched from the poll, so an app can be
-//  torn down mid-gesture without an event landing on a destroyed object.
+//  Events wait in a queue until the app calls next(). An app can then close
+//  mid-gesture without an event reaching a destroyed object.
 // -----------------------------------------------------------------------------
 #include "core/Event.h"
 #include "mathx/ButtonGrammar.h"
@@ -35,9 +34,9 @@ public:
 
     void flush() { _grammar.flush(); }
 
-    /// The raw state of one button, right now. For an app that needs the moment
-    /// a finger lands rather than the gesture it turns out to be: a clutch has
-    /// to engage on the press, and Click and LongPress both arrive later.
+    /// The current raw state of one button. Use it to act at the moment of the
+    /// press, such as engaging a clutch. Click and LongPress events arrive
+    /// later.
     bool down(Btn b) const { return _grammar.down(b); }
 
 private:

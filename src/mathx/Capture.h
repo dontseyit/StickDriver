@@ -1,13 +1,13 @@
 #pragma once
 // -----------------------------------------------------------------------------
-//  SettledCapture - takes one trustworthy measurement.
+//  SettledCapture: one averaged measurement from a still device.
 //
-//  Averaging N samples divides the white noise by sqrt(N), so a two-second
-//  capture at 100 Hz turns a ~1.5 mg noise floor into ~0.1 mg, about 0.006 deg,
-//  which is what makes a tenth-of-a-degree claim honest.
+//  Averaging N samples divides white noise by sqrt(N). A two-second capture at
+//  100 Hz reduces a ~1.5 mg noise floor to ~0.1 mg, about 0.006 deg. That
+//  supports readings to a tenth of a degree.
 //
-//  It also aborts if the device is disturbed part way through, so a nudged
-//  reading is discarded instead of averaged in.
+//  The capture aborts if the device moves part way through, and the moved
+//  reading is discarded.
 // -----------------------------------------------------------------------------
 #include "mathx/Vec3.h"
 
@@ -19,8 +19,8 @@ class SettledCapture {
 public:
     enum class State : uint8_t { Idle, Running, Complete, Disturbed };
 
-    /// `wanted` samples, aborting if any sample deviates from the running mean
-    /// by more than `toleranceDeg`.
+    /// Starts a capture of `wanted` samples. It aborts if a sample deviates
+    /// from the running mean by more than `toleranceDeg`.
     void start(uint32_t wanted, float toleranceDeg = 0.35f) {
         _wanted    = wanted ? wanted : 1;
         _tolerance = toleranceDeg;

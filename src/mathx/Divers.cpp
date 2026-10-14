@@ -14,8 +14,8 @@ float clampf(float v, float lo, float hi) { return v < lo ? lo : (v > hi ? hi : 
 float minf(float a, float b) { return a < b ? a : b; }
 float maxf(float a, float b) { return a > b ? a : b; }
 
-/// An angle folded into -180..180, which is the form a turn wants: the sign
-/// says which way round is shorter.
+/// Folds an angle into -180..180. For a turn, the sign gives the shorter way
+/// round.
 float wrap180(float deg) {
     while (deg > 180.0f) deg -= 360.0f;
     while (deg < -180.0f) deg += 360.0f;
@@ -68,9 +68,10 @@ int Divers::scoreFor(AlienKind kind, bool diving, int escortsAlive) {
 
 float Divers::lateralDeg(const Vec3& accel) {
     const float n = accel.norm();
-    if (n < 0.2f) return 0.0f;   // freefall or a shake: no up to measure from
-    // Negated: measured on the device, body +X points screen LEFT at this
-    // rotation, so the raw component sends the ship the way the high edge went.
+    if (n < 0.2f) return 0.0f;   // no usable gravity (freefall or a shake)
+    // Negated because body +X points screen LEFT at this rotation, as measured
+    // on the device. The raw component would send the ship towards the high
+    // edge.
     return -std::asin(clampf(accel.x / n, -1.0f, 1.0f)) * kDeg;
 }
 
@@ -85,9 +86,7 @@ float Divers::shipXForTilt(float rollDeg, float zeroDeg) {
     if (d > -kDeadbandDeg && d < kDeadbandDeg) d = 0.0f;
     else d -= (d > 0.0f ? kDeadbandDeg : -kDeadbandDeg);
 
-    // Clamped before the curve, not after: cubing a number past 1 runs away,
-    // and clamping the result instead would flatten the end of the travel
-    // into a place where more wrist does nothing.
+    // Clamp before the curve. The cubic term grows fast for values past 1.
     const float u = clampf(d / (kFullTiltDeg - kDeadbandDeg), -1.0f, 1.0f);
     const float v = kExpoLinear * u + (1.0f - kExpoLinear) * u * u * u;
     return kFieldW * 0.5f + v * kTravelPx;
@@ -151,8 +150,8 @@ void Divers::buildFormation() {
             a.y = slotY(a);
         }
     }
-    // Whatever the shape did not use. A stale alien left here would be shot
-    // at in a wave it does not belong to.
+    // Clear the slots the shape did not use. A stale alien left here would stay
+    // in play in the new wave.
     for (; n < kMaxAliens; ++n) _alien[n] = Alien{};
 
     for (Capsule& cp : _capsule) cp.alive = false;
@@ -255,22 +254,21 @@ void Divers::stepPlay(float dt) {
     stepPower(dt);
     stepCapsules(dt);
 
-    // Automatic fire, held to one VOLLEY in the air whatever its width.
+    // Fire automatically, with one VOLLEY in the air whatever its width.
     _cooldown -= dt;
     if (!volleyAlive() && _cooldown <= 0.0f) fire();
 
-    // Sampled after the shot, so a volley that is born and spent inside one
-    // frame still reloads.
+    // Sample after firing, so a volley fired and spent in the same frame still
+    // starts the reload.
     const bool hadVolley = volleyAlive();
 
     stepShots(dt);
     collide();
 
-    // THE RELOAD, in one place. A pellet is spent by leaving the panel or by
-    // hitting something, and the gun answers when the last of them is,
-    // whichever way that happened. Written once because it is the rule the
-    // whole difficulty rests on: two copies drift, and the drift would be a
-    // silent change to the fire rate.
+    // THE RELOAD. A pellet is spent when it leaves the panel or hits something.
+    // The cooldown starts when the last pellet of the volley is spent. Keep
+    // this the only place that starts it; a second copy can drift and change
+    // the fire rate.
     if (hadVolley && !volleyAlive()) _cooldown = cooldownSec();
 
     if (alive() == 0) {
@@ -291,15 +289,15 @@ void Divers::stepFormation(float dt) {
 }
 
 void Divers::stepDivers(float dt, const WaveSpec& spec) {
-    // Leaders first: an escort's position is read off its leader's, so the
-    // leader has to have moved before the escort is placed.
+    // Move leaders first. Each escort's position comes from its leader's, so
+    // the leader must move before the escort is placed.
     for (int i = 0; i < kMaxAliens; ++i) {
         Alien& a = _alien[i];
         if (a.state != AlienState::Diving || a.leader >= 0) continue;
 
-        // Steer towards the deck under the ship at a limited rate: that limit
-        // is what makes the break-out an arc instead of a corner. Past the
-        // commit line it holds the heading, and the weave alone carries it in.
+        // Above the commit line, turn towards the aim point under the ship at
+        // a limited rate, so the break-out is an arc. Below it, hold the
+        // heading and let only the weave change the path.
         if (a.y < kCommitY) {
             const float target = std::atan2(kDiveAimY - a.y, _shipX - a.x) * kDeg;
             const float maxTurn = kTurnRateDps * dt;
@@ -312,8 +310,8 @@ void Divers::stepDivers(float dt, const WaveSpec& spec) {
         a.x += std::cos(h) * spec.diveSpeed * dt;
         a.y += std::sin(h) * spec.diveSpeed * dt;
 
-        // Only what is on the panel shoots, and only at the player's half of
-        // the screen: a bullet from an alien nobody can see is not a fight.
+        // A diver fires only while it is visible, between the HUD and the
+        // bottom edge.
         if (a.y > kHudH && a.y < kFieldH && rand01() < spec.diverFirePerSec * dt) {
             for (Shot& s : _alienShot) {
                 if (s.alive) continue;
@@ -326,8 +324,8 @@ void Divers::stepDivers(float dt, const WaveSpec& spec) {
         }
 
         if (a.y > kExitY) {
-            // Round again: in at the top, in its own column. Escorts are cut
-            // loose here rather than re-entering in formation with it.
+            // Re-enter at the top, above its own column. Its escorts are cut
+            // loose here and carry on alone.
             for (Alien& e : _alien)
                 if (e.leader == i) e.leader = -1;
             a.state      = AlienState::Returning;
@@ -338,7 +336,7 @@ void Divers::stepDivers(float dt, const WaveSpec& spec) {
         }
     }
 
-    // Escorts, holding station in the leader's frame so the group banks as one.
+    // Place escorts in the leader's frame so the group turns as one.
     for (Alien& a : _alien) {
         if (a.state != AlienState::Diving || a.leader < 0) continue;
         const Alien& lead = _alien[a.leader];
@@ -359,7 +357,7 @@ void Divers::stepDivers(float dt, const WaveSpec& spec) {
         }
     }
 
-    // Coming back in, straight to the slot it left.
+    // A returning alien flies straight to the slot it left.
     for (Alien& a : _alien) {
         if (a.state != AlienState::Returning) continue;
         const float tx = slotX(a), ty = slotY(a);
@@ -383,7 +381,7 @@ void Divers::launchDive(const WaveSpec& spec) {
     ++_dives;
     const bool wantFlagship = (_dives % kFlagshipEveryNthDive) == 0;
 
-    // Reservoir sampling: one pass, no list of candidates to build.
+    // Reservoir sampling picks one candidate uniformly in a single pass.
     int  pick = -1;
     int  seen = 0;
     for (int i = 0; i < kMaxAliens; ++i) {
@@ -392,7 +390,8 @@ void Divers::launchDive(const WaveSpec& spec) {
         if ((a.kind == AlienKind::Flagship) != wantFlagship) continue;
         if (rand01() * static_cast<float>(++seen) < 1.0f) pick = i;
     }
-    // A flagship's turn with none left, or nothing but flagships on the board.
+    // If it is a flagship's turn and none is left, or only flagships remain,
+    // pick from every alien in formation.
     if (pick < 0) {
         seen = 0;
         for (int i = 0; i < kMaxAliens; ++i) {
@@ -406,13 +405,13 @@ void Divers::launchDive(const WaveSpec& spec) {
     a.state      = AlienState::Diving;
     a.leader     = -1;
     a.weavePhase = rand01() * kTwoPi;
-    // Peels away from the middle, so the loop happens over empty panel rather
-    // than through the rest of the formation.
+    // Turn away from the middle, so the loop happens over empty panel outside
+    // the formation.
     a.headingDeg = (a.x < kFieldW * 0.5f) ? 210.0f : 330.0f;
 
     if (a.kind != AlienKind::Flagship) return;
 
-    // Two escorts, the reds nearest its column, one either side.
+    // Take two escorts, the reds nearest its column, one either side.
     for (int n = 0; n < 2; ++n) {
         int best = -1, bestDist = 0;
         for (int i = 0; i < kMaxAliens; ++i) {
@@ -442,9 +441,8 @@ void Divers::fire() {
 
     for (int i = 0; i < kMaxPlayerShots; ++i) _shot[i] = Shot{};
 
-    // One pellet on the centre line, two straddling it, three across. Drawn
-    // from the tier rather than a table of positions so a fourth tier would
-    // be one number.
+    // Spread the pellets evenly from -spread to +spread. Tier 1 fires one on
+    // the centre line, tier 2 two straddling it, tier 3 three across.
     for (int i = 0; i < _widthTier; ++i) {
         const float off = (_widthTier == 1)
                               ? 0.0f
@@ -504,8 +502,8 @@ void Divers::dropCapsule(const Alien& a) {
         c.alive = true;
         return;
     }
-    // Three already falling and none caught: no room, and no capsule. Better
-    // than stealing one the player is under.
+    // Every capsule slot is in use, so this kill drops nothing. A falling
+    // capsule is never taken over for a new drop.
 }
 
 void Divers::take(PowerKind k) {
@@ -527,7 +525,7 @@ void Divers::collide() {
             if (!overlaps(p.x, p.y, kShotHalfW, kShotHalfH,
                           a.x, a.y, kAlienHalfW, kAlienHalfH)) continue;
             hit(i);
-            // Spent. When the last of them is, stepPlay reloads.
+            // The pellet is spent. stepPlay reloads when the last one is.
             p.alive = false;
             break;
         }
@@ -542,8 +540,7 @@ void Divers::collide() {
         return;
     }
 
-    // A diver that reaches the ship takes it with it, and scores nothing: the
-    // player did not shoot it down.
+    // A diver that reaches the ship destroys both and scores nothing.
     for (int i = 0; i < kMaxAliens; ++i) {
         Alien& a = _alien[i];
         if (a.state != AlienState::Diving && a.state != AlienState::Returning) continue;
@@ -567,15 +564,15 @@ void Divers::hit(int index) {
     }
     _score += scoreFor(a.kind, diving, escorts);
 
-    // Whatever it was leading is on its own now.
+    // Cut loose any escorts it was leading.
     for (Alien& e : _alien)
         if (e.leader == index) e.leader = -1;
 
     a.state  = AlienState::Dead;
     a.leader = -1;
     addBlast(a.x, a.y);
-    // Only from a kill the player made: hit() is reached from the player's
-    // pellets alone, and a diver that crashes into the ship drops nothing.
+    // Only player kills drop capsules. hit() is called only for the player's
+    // pellets, and a diver that crashes into the ship drops nothing.
     dropCapsule(a);
 }
 
@@ -603,7 +600,7 @@ void Divers::addBlast(float x, float y) {
     Blast* slot = nullptr;
     for (Blast& b : _blast) {
         if (!b.alive) { slot = &b; break; }
-        // Nothing free: the oldest one has been seen the longest.
+        // If no slot is free, reuse the oldest blast.
         if (!slot || b.age > slot->age) slot = &b;
     }
     slot->x     = x;

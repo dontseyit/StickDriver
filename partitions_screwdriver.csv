@@ -1,32 +1,27 @@
 # StickDriver partition table
 #
-# Why this is not default_8MB.csv
-# -------------------------------
-# That table gives NVS 0x5000 - twenty kilobytes, five pages - and NVS keeps one
-# page free to compact into, so four pages hold everything. On this device that
-# is shared between MOOD (two 776-byte blobs rewritten every five minutes),
-# ROOMS (three 768-byte nights and a radio record), LEVEL, CALIBRATION, the
-# thermal plateau - and the WiFi driver's own PHY calibration and station
-# config.
+# NVS has 84 KB here, against 20 KB in default_8MB.csv, and keeps one page free
+# for compaction. It holds MOOD (two 776-byte blobs rewritten every five
+# minutes), ROOMS (three 768-byte nights and a radio record), LEVEL,
+# CALIBRATION, the thermal plateau, and the WiFi driver's PHY calibration and
+# station config.
 #
-# It ran out. The failure is worth describing because none of it says "NVS":
-# nvs_set_blob returns NOT_ENOUGH_SPACE, so WiFi cannot store its calibration,
-# so esp_wifi_set_mode fails 0x1105, so softAP is refused, so NOTES has no
-# network. An app that never touches NVS dies of a full one.
+# A full NVS breaks WiFi, and no error names NVS. nvs_set_blob returns
+# NOT_ENOUGH_SPACE for the PHY calibration, esp_wifi_set_mode fails with 0x1105,
+# and softAP is refused.
 #
-# So NVS gets 84 KB and the space comes from the OTA slot, which was 3.3 MB of
-# flash this firmware has never used - there is no OTA path in it, and updates
-# arrive over USB.
+# The firmware updates over USB only and has no OTA path, so the table has one
+# app slot.
 #
-# Two offsets are deliberately unchanged, because moving either would erase
-# something:
-#   nvs    stays at 0x9000 and only grows, so everything already stored is
-#          still there. NVS treats the new pages at the end as free.
+# Keep these two offsets fixed, or a reflash erases what they hold:
+#   nvs    stays at 0x9000 and may only grow. NVS treats new pages at the end
+#          as free, so stored settings survive.
 #   spiffs stays at 0x670000 at the same size, so notes survive.
 #
-# Both boot_app0 and the app offset are read from this file by the build - see
-# get_app_partition_offset and ota_partition_params in the platform's espidf.py
-# - so otadata and app0 can move without anything being hardcoded to find them.
+# The build reads the boot_app0 and app offsets from this file (see
+# get_app_partition_offset and ota_partition_params in the platform's
+# espidf.py), so otadata and app0 can move without an offset hardcoded
+# elsewhere.
 #
 # Name,   Type, SubType, Offset,   Size,     Flags
 nvs,      data, nvs,     0x9000,   0x15000,

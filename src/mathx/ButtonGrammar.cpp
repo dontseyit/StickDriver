@@ -10,7 +10,7 @@ void ButtonGrammar::flush() {
 
 void ButtonGrammar::push(const InputEvent& ev) {
     const int nxt = (_head + 1) % kQueue;
-    if (nxt == _tail) return;  // full: drop the newest rather than stall
+    if (nxt == _tail) return;  // queue full: drop the new event
     _q[_head] = ev;
     _head     = nxt;
 }
@@ -40,7 +40,7 @@ void ButtonGrammar::pollButton(Btn id, bool pressed, uint32_t now) {
         if (!s.longFired && held >= kLongMs) {
             s.longFired  = true;
             s.lastRepeat = now;
-            // B held is the universal way back out of an app.
+            // Holding B emits Back, the exit gesture in every app.
             push(InputEvent{id == Btn::B ? EvType::Back : EvType::LongPress, id, held, 0});
         } else if (s.longFired) {
             const uint32_t gap = (s.repeats == 0) ? kRepeatFirstMs : kRepeatMs;
@@ -71,11 +71,10 @@ void ButtonGrammar::pollButton(Btn id, bool pressed, uint32_t now) {
 
 void ButtonGrammar::poll(bool a, bool b, bool pwr, uint32_t now) {
     // ---- A+B chord -> MENU -------------------------------------------------
-    // Decided BEFORE the buttons are polled, on the sample where the second
-    // finger lands. A press transition emits nothing by itself and a long press
-    // has a 550 ms fuse, so at this instant nothing from either button has
-    // escaped unless one has already gone long, which is the one case that is
-    // not a chord.
+    // Decide the chord before polling the buttons, on the sample where the
+    // second button lands. A press emits nothing until release or kLongMs, so
+    // neither button has emitted an event yet unless one has gone long. A
+    // button that has gone long blocks the chord.
     BtnState& sa = _btn[static_cast<int>(Btn::A)];
     BtnState& sb = _btn[static_cast<int>(Btn::B)];
     if (a && b) {
@@ -84,8 +83,8 @@ void ButtonGrammar::poll(bool a, bool b, bool pwr, uint32_t now) {
             if (!sa.longFired && !sb.longFired) {
                 sa.suppressed = true;
                 sb.suppressed = true;
-                // The button already down says how long the chord took to form;
-                // the other has no downAt yet.
+                // Measure the chord from the button already down. The other has
+                // no downAt yet.
                 const uint32_t first = sa.down ? sa.downAt : (sb.down ? sb.downAt : now);
                 push(InputEvent{EvType::Menu, Btn::A, now - first, 0});
             }
@@ -94,8 +93,8 @@ void ButtonGrammar::poll(bool a, bool b, bool pwr, uint32_t now) {
         _bothDown = false;
     }
 
-    // Suppression has to be in place before the press transition is recorded,
-    // or a button landing on this sample would clear it.
+    // pollButton clears `suppressed` on a new press. Restore it afterwards
+    // while both buttons are down.
     const bool suppA = sa.suppressed, suppB = sb.suppressed;
     pollButton(Btn::A, a, now);
     pollButton(Btn::B, b, now);

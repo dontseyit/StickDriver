@@ -19,8 +19,7 @@ bool AudioService::begin() {
     if (_on) return true;
 
     if (!M5.Speaker.isEnabled()) {
-        // Only reachable if M5.begin() was never told the speaker exists, in
-        // which case no pins were committed and there is nothing to start.
+        // M5.begin() was not told the speaker exists, so it assigned no pins.
         SD_LOGE("audio", "speaker not configured - check cfg.internal_spk");
         return false;
     }
@@ -64,7 +63,7 @@ void AudioService::setVolumePercent(uint8_t pct) {
 void AudioService::setVolumeRaw(uint8_t v) {
     if (v > kSafeMaxVolume) v = kSafeMaxVolume;
     _raw = v;
-    // Channel volume is left at its 255 default.
+    // This leaves channel volumes untouched.
     if (_on) M5.Speaker.setVolume(v);
 }
 
@@ -76,8 +75,7 @@ void AudioService::beep(float frequency, uint32_t durationMs) {
 
 void AudioService::hold(float frequency) {
     if (!_on || frequency <= 0.0f) return;
-    // Already holding this note: leave it alone. Restarting it would break a
-    // tone whose whole job is to be steady.
+    // Keep an already held note playing. Restarting it breaks the tone.
     if (std::fabs(frequency - _holdFreq) < 0.5f) return;
     _holdFreq = frequency;
     M5.Speaker.tone(frequency, UINT32_MAX, kHoldChannel, true);
@@ -87,9 +85,9 @@ bool AudioService::playNote(float hz, float ratio, float brightness01,
                             float decaySec, float amplitude01) {
     if (!_on || hz <= 0.0f) return false;
 
-    // Buffers are allocated on first use and kept for the life of the service.
-    // They are large and PSRAM is idle; churning half a megabyte per note would
-    // fragment the heap for no gain.
+    // The first note allocates the voice buffers in PSRAM, and the service
+    // keeps them for its lifetime. Allocating half a megabyte per note would
+    // fragment the heap.
     if (_voiceLen == 0) {
         _voiceLen = fmNoteSamples(kMaxDecaySec) + 8;
         for (int i = 0; i < kVoices; ++i) {
@@ -97,10 +95,9 @@ bool AudioService::playNote(float hz, float ratio, float brightness01,
                 heap_caps_malloc(_voiceLen * sizeof(int16_t), MALLOC_CAP_SPIRAM));
             if (!_voice[i]) {
                 SD_LOGW("audio", "no PSRAM for voice %d", i);
-                // Hand back what did fit. _voiceLen is the "not allocated yet"
-                // flag, so leaving it zero with live pointers in _voice means
-                // the next note re-enters this loop and overwrites them, and
-                // that much PSRAM is gone until the next boot.
+                // Free the buffers that did allocate. _voiceLen == 0 means
+                // "not allocated", so the next note reruns this loop and would
+                // leak any pointers left in _voice.
                 for (int k = 0; k < i; ++k) {
                     heap_caps_free(_voice[k]);
                     _voice[k] = nullptr;
@@ -111,10 +108,9 @@ bool AudioService::playNote(float hz, float ratio, float brightness01,
         }
     }
 
-    // A voice is free only when its channel has stopped reading its buffer.
-    // playRaw keeps the pointer rather than a copy, so rendering into a buffer
-    // still being played would corrupt the note in flight, which is why a busy
-    // instrument drops notes instead of stealing voices.
+    // A voice is free only when its channel has stopped playing. playRaw reads
+    // the buffer in place, so rendering into a playing buffer corrupts that
+    // note.
     int slot = -1;
     for (int i = 0; i < kVoices; ++i) {
         if (M5.Speaker.isPlaying(static_cast<uint8_t>(kFirstVoice + i)) == 0) {
@@ -140,9 +136,8 @@ bool AudioService::playNote(float hz, float ratio, float brightness01,
 bool AudioService::playBuffer(const int16_t* pcm, size_t count, uint32_t rate) {
     if (!_on || !pcm || count == 0) return false;
     _holdFreq = 0.0f;
-    // The reserved channel, and stop_current_sound true: a recording is the
-    // whole output rather than one voice among several, so it takes the device
-    // over rather than queueing.
+    // Play on kHoldChannel with stop_current_sound true. The recording starts
+    // at once and replaces the current sound.
     return M5.Speaker.playRaw(pcm, count, rate, false, 1, kHoldChannel, true);
 }
 
@@ -162,10 +157,9 @@ void AudioService::setExpression(uint8_t pct) {
     if (pct == _expr) return;
     _expr = pct;
     if (!_on) return;
-    // Channel 0 is where tone() lands when no channel is named, which is how
-    // hold() plays. Scaled to 255 rather than kSafeMaxVolume: this rides on top
-    // of the master, so the board's power ceiling is already enforced by
-    // whatever setVolumePercent left there.
+    // hold() plays on kHoldChannel. Channel volume scales the master volume,
+    // and the master already stays under kSafeMaxVolume. So the full 0-255
+    // range is safe here.
     M5.Speaker.setChannelVolume(kHoldChannel,
                                 static_cast<uint8_t>(pct * 255 / 100));
 }

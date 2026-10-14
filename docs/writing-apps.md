@@ -1,6 +1,6 @@
 # Writing an app
 
-One file. No other file in the tree changes.
+An app is one file, and adding it changes no other file in the tree.
 
 ```cpp
 // src/apps/RulerApp.cpp
@@ -57,90 +57,88 @@ SD_REGISTER_APP(RulerApp, kInfo)
 }  // namespace sd
 ```
 
-Build, flash, and it is in the launcher.
+After you build and flash, the app appears in the launcher.
 
 ---
 
-## Rules worth keeping
+## Rules
 
-**Declare hardware, do not take it.** Put what you need in `AppInfo::needs`. Do
-not call `M5.Speaker.begin()`, `M5.Power.setExtOutput()` or friends yourself —
-`ServiceHub` owns the sequencing and the conflicts, and going around it is how
-one app breaks another. If you need a peripheral that has no `Cap` bit yet, add
-the bit and its rules to `ServiceHub`, not to your app.
+**Declare hardware in `AppInfo::needs`.** `ServiceHub` starts and stops
+peripherals and resolves the conflicts between them. Do not call
+`M5.Speaker.begin()`, `M5.Power.setExtOutput()` or similar from an app, because
+that bypasses those rules and can break another app. For a peripheral with no
+`Cap` bit yet, add the bit and its rules to `ServiceHub`.
 
-**Do not consume `Back` unless you have a screen to go back to.** Returning
-`false` from `onEvent` lets the shell close your app. Consume `EvType::Back`
-only while a sub-screen of your own is open, and pop that sub-screen instead.
+**Consume `Back` only to leave a sub-screen.** Return `false` from `onEvent` to
+let the shell close your app. While a sub-screen of your own is open, consume
+`EvType::Back` and pop that sub-screen.
 
-**Draw the whole frame, every frame.** The canvas is cleared for you. Do not try
-to draw incrementally; there is no guarantee about what was there before.
+**Draw the whole frame, every frame.** The shell clears the canvas before each
+`onDraw`, so nothing from the previous frame remains.
 
-**Keep state changes out of `onDraw`.** Advance state in `onTick` or `onEvent`.
-A frame drawn half in one screen and half in the next is the bug you get
-otherwise.
+**Change state in `onTick` or `onEvent`, never in `onDraw`.** A state change
+inside `onDraw` can produce a frame drawn half from one screen and half from the
+next.
 
-**Take a colour from the palette, never a raw value.** The roles are in
-[theme.md](theme.md), and an app declares one `accent` of its own.
+**Take every colour from the palette.** The roles are in [theme.md](theme.md),
+and an app declares one `accent` of its own.
 
-**Put non-obvious maths in `mathx/`**, which takes no Arduino headers, and write
-host tests for it. If the correctness of your app is not visually obvious, this
-is the difference between a tool and a toy.
+**Put non-obvious maths in `mathx/` and write host tests for it.** `mathx/`
+includes no Arduino headers. Do this whenever the screen alone cannot show that
+your app is correct.
 
 **Persist through `Settings`**, keyed by your `AppInfo::id`. Version your blobs
-with a magic number so an old record is ignored rather than misread.
+with a magic number so `Settings` ignores an old record instead of misreading
+it.
 
-**Write your HELP page** — the `what`, the `how`, and the one thing in
-`care` that will catch you out. There is no central list to add yourself to;
-HELP renders whatever the registry holds. The panel gives you three lines, two
-and three respectively, and `python3 tools/help_fit.py` does the arithmetic. It
-is worth running: written without measuring, nineteen of the first twenty pages
-overflowed and would have been clipped mid-sentence.
+**Write your HELP page.** Fill in `what`, `how`, and in `care` the one thing the
+user must watch for. HELP renders whatever the registry holds, so there is no
+list to edit. Fit `what` in three lines, `how` in two and `care` in three, and
+check the fit with `python3 tools/help_fit.py`.
 
 ## Sub-screens
 
-Most tools want more than one view. Use an enum and switch inside `onDraw` /
-`onEvent`, as `SystemInfoApp` does with `Page::{Vitals, Thermal, Settings}`.
-Reach for a second registered app only when the thing is genuinely a separate
-tool that deserves its own launcher entry; `AppManager::launch()` keeps a
-navigation stack six deep if you do.
+For more than one view, switch on an enum inside `onDraw` / `onEvent`, as
+`SystemInfoApp` does with `Page::{Vitals, Thermal, Settings}`. Register a second
+app only for a separate tool with its own launcher entry. `AppManager::launch()`
+keeps a navigation stack six deep.
 
 ## Tools inside tools
 
-A tool that belongs inside another rather than in the launcher - a game in
-GAMES - names its parent in its own `AppInfo`:
+A tool listed inside another tool, such as a game in GAMES, names its parent in
+its own `AppInfo`:
 
 ```cpp
     .parent = "games",
 ```
 
-The launcher skips anything with a parent and the parent lists whatever names
-it, so the new tool is still one file and GAMES is never edited to learn about
-it. Everything else about it is unchanged: it declares its own hardware, writes
-its own HELP page, keeps its own settings, and Back inside it returns to the
-parent rather than home, because `AppManager` keeps a navigation stack.
+The launcher skips any app with a parent, and the parent lists every app that
+names it. The new tool is still one file, and GAMES needs no edit. A child app
+declares its own hardware and has its own HELP page and settings. Back inside it
+returns to the parent through `AppManager`'s navigation stack.
 
 ## Timing
 
-`tickHz` should exceed the rate of whatever you are sampling, so you never miss
-a sample; `drawHz` should be whatever the eye needs, which is usually far less.
-The level ticks at 200 Hz and draws at 25.
+Set `tickHz` above the rate of whatever you sample, so no sample is missed. Set
+`drawHz` to what the eye needs, usually far less. The level ticks at 200 Hz and
+draws at 25.
 
 ## Chrome
 
-The shell draws the status bar and footer. Feed them with:
+The shell draws the status bar and footer. Your app supplies their content:
 
-- `hintA()` / `hintB()` — the footer hints; update them with your state so the
-  buttons are always self-describing.
-- `badge()` / `badgeColour()` — a short status tag such as `REC`, `CAL`, `HOLD`.
-- `apps().toast("saved", ui::theme::kOk)` — a transient message.
+- `hintA()` / `hintB()` return the footer hints. Update them with your state so
+  they always name what the buttons do.
+- `badge()` / `badgeColour()` return a short status tag such as `REC`, `CAL` or
+  `HOLD`.
+- `apps().toast("saved", ui::theme::kOk)` shows a transient message.
 
-Set `AppInfo::fullscreen = true` to suppress both and own all 240×135.
+Set `AppInfo::fullscreen = true` to hide both and draw on all 240×135 pixels.
 
 ## Adding a page to the console
 
-A feature that has more to show than a 240×135 panel holds puts a page beside
-its own code, and CONSOLE serves it without being edited:
+A feature with more to show than the 240×135 panel holds can add a web page
+beside its own code. CONSOLE serves it with no edit:
 
 ```cpp
 void ridesPage(Page& p) {
@@ -161,20 +159,20 @@ constexpr PageInfo kRidesPage{
 SD_REGISTER_PAGE(RidesPage, kRidesPage)
 ```
 
-Deleting the file deletes the route, the button and the footer link together.
-Four rules:
+Deleting the file removes the route, the button and the footer link. Follow
+four rules:
 
-1. **Use the feature's own path for everything it owns** — `/notes`, then
-   `/notes/add` and `/notes/del`. The root belongs to the base's front page,
-   `web/IndexPage.cpp`, which the captive portal redirects every request to.
-2. **`nav` is a place to go, not a thing to do.** A POST target, a CSV or a PNG
-   leaves it null and is reached from the page above it.
-3. **Reach the data through a service, never into the app.** An app writes to a
-   service from one side and the page reads it from the other; one app runs at a time, so a
-   page cannot ask the app anything.
-4. **`css` is for what one page alone wants.** A rule two pages want belongs in
-   the frame, in `web/Console.cpp`, where it cannot fork.
+1. **Use the feature's own path for everything it owns**, such as `/notes` with
+   `/notes/add` and `/notes/del` under it. The root belongs to the base's front
+   page, `web/IndexPage.cpp`. The captive portal redirects every request there.
+2. **Set `nav` only for a page a person navigates to.** A POST target, a CSV or
+   a PNG leaves `nav` null; link to it from the page above.
+3. **Get the data from a service, never from the app.** The app writes to a
+   service and the page reads from it. Only one app
+   runs at a time, so a page cannot query the app.
+4. **Use `css` for rules only this page needs.** Put a rule that two pages need
+   in the shared frame in `web/Console.cpp`.
 
-Write nothing long into `putf()`: its scratch line is 512 bytes and it truncates
-in silence. Long prose is `put()`, and anything that came from outside the page
-goes through `escaped()`.
+`putf()` formats into a 512-byte line and silently truncates longer output.
+Write long text with `put()`, and pass anything from outside the page through
+`escaped()`.

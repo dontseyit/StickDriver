@@ -8,8 +8,8 @@
 namespace sd {
 namespace {
 
-/// Not any app's id, and no app may take it: an app's namespace goes when the
-/// app does, and these have to outlive every one of them.
+/// Reserved namespace. Give no app this id, because these settings must outlive
+/// every app.
 constexpr const char* kNs = "device";
 
 constexpr const char* kLibraryKey = "library";
@@ -18,9 +18,8 @@ constexpr const char* kDimKey     = "dim";
 constexpr const char* kSleepKey   = "sleep";
 constexpr const char* kDimByKey   = "dimby";
 
-/// The step nearest `want` in `steps`, so a value the list does not hold - an
-/// older firmware's, or one written over the console - still lands on a row the
-/// page can draw.
+/// The step nearest `want` in `steps`. A stored value outside the list (from
+/// older firmware or the console) still maps to a row the page can draw.
 template <typename T, size_t N>
 T nearestIn(const T (&steps)[N], long want) {
     T   best = steps[0];
@@ -45,8 +44,8 @@ void SystemSettings::begin() {
     _libraryMode = s.getBool(kLibraryKey, false);
     if (_libraryMode) SD_LOGI("device", "library mode on - speaker withheld");
 
-    // Clamped on the way in as well as on the way out: a partition written by an
-    // older firmware, or by hand over the console, is not a promise.
+    // Snap stored values to the nearest step on load too. Older firmware or the
+    // console may have written other values.
     _brightnessPct  = nearestIn(SystemSettings::kBrightSteps,
                                 s.getInt(kBrightKey, _brightnessPct));
     _dimAfterSec    = nearestIn(SystemSettings::kDimSteps,
@@ -60,8 +59,7 @@ void SystemSettings::begin() {
 void SystemSettings::setLibraryMode(bool on) {
     if (on == _libraryMode) return;
     _libraryMode = on;
-    // Written now rather than on some exit path: a preference is set once and
-    // expected to hold, and no later moment is more certain to happen.
+    // Save immediately. No later exit path is certain to run.
     Settings s(kNs, /*readOnly*/ false);
     if (s.ok()) s.putBool(kLibraryKey, on);
     SD_LOGI("device", "library mode %s", on ? "on" : "off");

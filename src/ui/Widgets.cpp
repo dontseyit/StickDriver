@@ -9,8 +9,8 @@
 namespace sd::ui {
 
 namespace {
-/// A small filled tag in the status bar, drawn right-to-left from `right`,
-/// which it moves on past itself so the next one lands beside it.
+/// Draws a small filled tag in the status bar that ends at `right`. It moves
+/// `right` to the left of the tag, so the next tag sits beside it.
 void drawChip(Canvas& c, int h, int& right, const char* text, uint16_t bg) {
     c.setFont(&fonts::Font0);
     const int tw = c.textWidth(text);
@@ -31,7 +31,7 @@ int drawStatusBar(Canvas& c, const StatusInfo& s) {
     int right = c.w() - 3;
 
     if (s.batteryPct >= 0) {
-        // 18x8 cell with a nub, filled proportionally.
+        // Draw an 18x8 battery outline with a nub, filled in proportion.
         const int bw = 18, bh = 8;
         const int bx = right - bw, by = (h - bh) / 2;
         const uint16_t col = s.charging      ? theme::kOk
@@ -45,8 +45,8 @@ int drawStatusBar(Canvas& c, const StatusInfo& s) {
         right = bx - 5;
     }
 
-    // Before the app's badge, so the one thing true on every screen sits in the
-    // same place on every screen.
+    // Draw LIB before the app's badge, so it keeps the same place on every
+    // screen.
     if (s.libraryMode) drawChip(c, h, right, "LIB", theme::kWarn);
     if (s.badge)       drawChip(c, h, right, s.badge, s.badgeColour);
 
@@ -128,7 +128,7 @@ void ListMenu::draw(Canvas& c, int top, int bottom, Provider provider, void* ctx
         }
     }
 
-    // Scroll indicator, only when it means something.
+    // Draw a scroll indicator when the list is longer than the view.
     if (_count > visible) {
         const int trackH = bottom - top - 4;
         const int barH   = trackH * visible / _count;
@@ -140,7 +140,7 @@ void ListMenu::draw(Canvas& c, int top, int bottom, Provider provider, void* ctx
 
 // -----------------------------------------------------------------------------
 namespace {
-/// `n` backed off until it does not fall inside a UTF-8 sequence.
+/// Moves `n` back until it no longer falls inside a UTF-8 sequence.
 int wholeChars(const char* s, int n) {
     while (n > 0 && (static_cast<unsigned char>(s[n]) & 0xC0) == 0x80) --n;
     return n;
@@ -160,14 +160,13 @@ int drawWrapped(Canvas& c, int x, int y, int w, int maxY, int lineH,
     line[0] = '\0';
 
     const char* p = text;
-    // Where the text currently held in `line` began. Everything before it has
-    // been drawn and everything from it has not, which is what a caller
-    // resuming on the next page needs to be handed.
+    // Start of the text held in `line`. Text before it is drawn and text from
+    // it is not, so a caller resumes the next page from here.
     const char* lineStart = text;
 
     while (true) {
-        // Spaces only. A newline is a break rather than a separator, and
-        // swallowing it here is what used to send it to the font as a glyph.
+        // Skip spaces only. Newlines are line breaks, and the branch below
+        // handles them.
         while (*p == ' ') ++p;
 
         if (*p == '\n') {
@@ -175,8 +174,8 @@ int drawWrapped(Canvas& c, int x, int y, int w, int maxY, int lineH,
                 if (stoppedAt) *stoppedAt = lineStart;
                 return y + lineH;
             }
-            // Drawn even when empty, which costs nothing and is how a blank
-            // line between paragraphs survives.
+            // Draw and advance even when the line is empty, so a blank line
+            // between paragraphs keeps its space.
             c.textAt(x, y, line, colour, font, top_left);
             y += lineH;
             len     = 0;
@@ -195,10 +194,9 @@ int drawWrapped(Canvas& c, int x, int y, int w, int maxY, int lineH,
             wlen = wholeChars(word, wlen);
         }
 
-        // The line buffer filling before the panel does needs 96 characters on
-        // a 240 pixel panel, so it does not happen today. The flush still has
-        // to come before the separator is decided, or the fresh line starts
-        // with the space that was going to join it to the previous word.
+        // Flush when the line buffer is full. On a 240 px panel that takes 96
+        // characters and does not happen today. Keep the flush before the
+        // separator is chosen, or the new line starts with a space.
         if (len + 1 + wlen >= static_cast<int>(sizeof(cand))) {
             if (y + lineH > maxY) {
                 if (stoppedAt) *stoppedAt = lineStart;
@@ -210,13 +208,10 @@ int drawWrapped(Canvas& c, int x, int y, int w, int maxY, int lineH,
         }
         if (len == 0) lineStart = word;
 
-        // A single word wider than the whole line: a pasted URL, a long code,
-        // the sort of thing that turns up in a note. There is no space to break
-        // it at, so it is broken where it stops fitting.
-        //
-        // Emitted as its own line straight away rather than left in the buffer:
-        // the remainder becomes the next word, and joining it back on would put
-        // a space in the middle of somebody's address.
+        // Break a word wider than the whole line, such as a pasted URL, where
+        // it stops fitting. Draw the first part at once as its own line. The
+        // remainder becomes the next word, and keeping the first part in the
+        // buffer would put a space inside the word when the two join.
         if (len == 0) {
             std::memcpy(cand, word, static_cast<size_t>(wlen));
             cand[wlen] = '\0';
@@ -227,9 +222,9 @@ int drawWrapped(Canvas& c, int x, int y, int w, int maxY, int lineH,
                     if (c.textWidth(cand) <= w) break;
                     --fit;
                 }
-                // Never between the bytes of one character: half a g-breve is
-                // not a narrower letter, it is a glyph the font has no drawing
-                // for and a byte the next line starts with.
+                // Break between characters only. Splitting a multi-byte
+                // character such as g-breve leaves bytes the font cannot draw
+                // on both lines.
                 fit = wholeChars(word, fit);
                 if (fit < 1) fit = 1;
                 cand[fit] = '\0';

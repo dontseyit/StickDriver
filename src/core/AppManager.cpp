@@ -23,8 +23,8 @@ void AppManager::applyRotation(uint8_t rotation) {
     _rotation = rotation;
     M5.Display.setRotation(rotation);
 
-    // Portrait and landscape need the same bytes, so freeing and reallocating
-    // reuses the block instead of fragmenting the heap.
+    // Portrait and landscape buffers have the same size, so the reallocation
+    // reuses the freed block and does not fragment the heap.
     _canvas.deleteSprite();
     if (!_canvas.allocate(M5.Display.width(), M5.Display.height())) {
         SD_LOGE("mgr", "frame buffer allocation failed");
@@ -64,9 +64,9 @@ void AppManager::back() {
 }
 
 void AppManager::startApp(const AppEntry& e) {
-    // Before the capabilities, so the clock never moves under a radio this app
-    // has just asked for. Asserted on every start, like rotation, so an app
-    // that wanted more cannot leave it raised for whatever runs next.
+    // Set the clock before the capabilities, so it never changes under a radio
+    // this app has just claimed. Every start sets it, like rotation, so the next
+    // app never inherits a raised clock.
     setCpuFrequencyMhz(e.info->cpuMhz);
 
     services().applyCaps(e.info->needs);
@@ -79,10 +79,10 @@ void AppManager::startApp(const AppEntry& e) {
     _app->_info = e.info;
 
     applyRotation(e.info->rotation);
-    // Presentation overrides belong to the app that asked for them, so anything
-    // an outgoing app turned is turned back before the next one draws.
-    // So does its last message: toasts run for a second or more and B-hold
-    // fires at 550 ms, so an outgoing app's words would land on incoming frames.
+    // Reset the outgoing app's presentation overrides before the next app
+    // draws, and clear its toast. Toasts last a second or more and B-hold fires
+    // at 550 ms, so an old toast would draw over the next app's first frames.
+    _chrome     = true;
     _toastUntil = 0;
     services().input().flush();
 
@@ -107,7 +107,7 @@ void AppManager::stopApp() {
 void AppManager::processPending() {
     if (_pendingBack) {
         _pendingBack = false;
-        // Depth 1 is home; there is nowhere further back to go.
+        // At depth 1, Back goes home, or does nothing when home is showing.
         if (_depth > 1) {
             --_depth;
             const AppEntry* e = AppRegistry::instance().find(_stack[_depth - 1]);
@@ -129,8 +129,8 @@ void AppManager::processPending() {
 
         stopApp();
 
-        // Launching home unwinds the stack rather than growing it, so bouncing
-        // between the launcher and a tool cannot run it out.
+        // Launching home resets the stack, so repeated trips between the
+        // launcher and a tool cannot overflow it.
         if (std::strcmp(id, _homeId) == 0) {
             _depth = 0;
         }
@@ -149,14 +149,13 @@ void AppManager::dispatchEvents() {
     while (true) {
         const InputEvent ev = in.next();
         if (!ev) break;
-        // Told here rather than sniffed from the queue: this is the one place
+        // Report gestures to the mood model here. This loop is the one place
         // that sees every gesture, consumed or not.
         services().mood().noteInput(ev);
 
-        // The press that lights a blanked panel is spent doing that. The device
-        // may be recording a ride or serving a page, and pressing A to check on
-        // it must not stop it. A dimmed panel is still readable, so those
-        // presses go through as normal.
+        // A press on a blanked panel only wakes it, and the app never receives
+        // it. A press to check a running recording or server cannot stop it.
+        // Presses on a dimmed panel reach the app as normal.
         if (_backlight == Backlight::Blank) {
             wakeBacklight();
             continue;
@@ -165,41 +164,39 @@ void AppManager::dispatchEvents() {
 
         if (_app->onEvent(ev)) continue;
 
-        // Unconsumed navigation is handled centrally, so no app can trap the
-        // user with a missing or broken exit.
+        // Handle unconsumed Back and Menu here, so every app has a working
+        // exit.
         if (ev.type == EvType::Back) back();
         else if (ev.type == EvType::Menu) launch(_homeId);
     }
 }
 
 // -----------------------------------------------------------------------------
-//  The backlight, which nothing was ever turning down
+//  Backlight
 // -----------------------------------------------------------------------------
-/// Only the panel sleeps. The app is never told, never stopped and never loses
-/// a capability: a ride goes on recording, a night goes on logging, the web
-/// server goes on answering. What stops is 64 KB of SPI nobody is looking at.
+/// Dims and blanks only the panel. The app keeps running with all its
+/// capabilities and gets no notice. Blanking stops the 64 KB frame pushes over
+/// SPI.
 void AppManager::updateBacklight() {
     const uint8_t now = M5.Display.getBrightness();
-    // What to restore to, sampled while awake so it follows the app. Never
-    // zero: an app that blanks the panel deliberately would otherwise have that
-    // captured, and the restore would put back the dark.
+    // Sample the brightness to restore while awake, so it follows the app.
+    // Skip zero, or an app that blanks the panel on purpose would wake dark.
     if (_backlight == Backlight::Awake && now > 0) _wakeBright = now;
-    if (_wakeBright == 0) return;   // nothing sampled yet, so nothing to put back
+    if (_wakeBright == 0) return;   // no sample to restore yet
 
-    // The idle clock belongs to the mood model, which resets on a press and on
-    // the device being picked up, so a tool watched while held never goes dark.
+    // The mood model owns the idle clock. It resets on a press or a pick-up,
+    // so a tool watched while held never goes dark.
     const uint32_t idle = services().mood().idleSec();
 
-    // The app's own number when it states one, the device's when it does not;
-    // see AppInfo::dimAfterSec.
+    // Use the app's value, or the device setting when the app sets 0. See
+    // AppInfo::dimAfterSec.
     uint32_t dimAfter = _app ? _app->info().dimAfterSec : 0;
     if (dimAfter == 0) dimAfter = systemSettings().dimAfterSec();
 
     const uint16_t sleepAfter = systemSettings().sleepAfterSec();
 
-    // Dark first, so a sleep set no later than the dim simply wins: the dim had
-    // no time to happen and the panel goes straight from lit to dark. Nothing in
-    // the UI has to forbid the combination, because the numbers already say it.
+    // Check blanking first. When sleepAfter is no later than dimAfter, the panel
+    // goes straight from lit to dark and never dims.
     if (sleepAfter != SystemSettings::kNeverSleep && idle >= sleepAfter) {
         if (_backlight != Backlight::Blank) {
             _backlight = Backlight::Blank;
@@ -212,8 +209,8 @@ void AppManager::updateBacklight() {
         wakeBacklight();
     } else if (_backlight == Backlight::Awake) {
         _backlight = Backlight::Dimmed;
-        // A reduction of the brightness rather than a level of its own, so a
-        // panel already set low does not dim to the same place as a bright one.
+        // dimBrightness() is a percentage cut from the set brightness, so a
+        // panel set low dims to a lower level than a bright one.
         M5.Display.setBrightness(systemSettings().dimBrightness());
     }
 }
@@ -222,8 +219,8 @@ void AppManager::wakeBacklight() {
     if (_backlight == Backlight::Awake) return;
     _backlight = Backlight::Awake;
     M5.Display.setBrightness(_wakeBright);
-    // Draw at once rather than at the next drawHz slot: a screen lighting up on
-    // a three-minute-old frame reads as a hang.
+    // Draw at once, without waiting for the next drawHz slot. A panel that
+    // lights up on an old frame looks hung.
     _lastDrawMs = 0;
 }
 
@@ -232,8 +229,7 @@ void AppManager::toast(const char* msg, uint16_t colour, uint32_t ms) {
     _toast[sizeof(_toast) - 1] = '\0';
     _toastColour = colour ? colour : ui::theme::kAccent;
     _toastUntil  = millis() + ms;
-    // Zero is the sentinel for "no toast", so the one deadline in four billion
-    // that lands on it would silence the message.
+    // Zero means "no toast", so move a deadline that wraps to zero onto 1.
     if (_toastUntil == 0) _toastUntil = 1;
 }
 
@@ -247,13 +243,12 @@ void AppManager::setChrome(bool on) { _chrome = on; }
 
 void AppManager::suspendDrawing(uint32_t ms) {
     _drawSuspendUntil = millis() + ms;
-    if (_drawSuspendUntil == 0) _drawSuspendUntil = 1;   // the same sentinel
+    if (_drawSuspendUntil == 0) _drawSuspendUntil = 1;   // 0 = not suspended
 }
 
 bool AppManager::drawingSuspended() const {
-    // Unsigned difference, not an absolute comparison: both deadlines are
-    // millis() + ms, which wraps every 49.7 days, and an absolute test then
-    // reads backwards for the length of the timeout.
+    // Compare by signed difference. millis() wraps every 49.7 days, and a
+    // direct comparison then gives the wrong answer for the whole timeout.
     return _drawSuspendUntil != 0 &&
            static_cast<int32_t>(millis() - _drawSuspendUntil) < 0;
 }
@@ -283,7 +278,7 @@ void AppManager::render(uint32_t nowMs) {
 
     if (chrome) ui::drawFooter(_canvas, _app->hintA(), _app->hintB());
 
-    // A toast is text, and an app with the chrome off has said it wants none.
+    // Toasts are part of the chrome.
     if (chrome && _toastUntil != 0 &&
         static_cast<int32_t>(nowMs - _toastUntil) < 0) {
         ui::drawToast(_canvas, _toast, _toastColour);
@@ -301,10 +296,9 @@ void AppManager::loop() {
 
     services().power().refresh(nowMs);
     services().input().poll(nowMs);
-    // Ahead of the mood, which appraises the air this estimates.
+    // Tick thermal before mood, because mood reads thermal's air estimate.
     services().thermal().tick(nowMs);
-    // The device has a life outside whichever app is open, so the model that
-    // tracks it runs even when its own screen is not showing.
+    // Mood ticks every loop, whichever app is open.
     services().mood().tick(nowMs);
 
     dispatchEvents();
@@ -335,7 +329,7 @@ void AppManager::loop() {
 
     processPending();
 
-    // Hand the idle time back so Wi-Fi, USB-CDC and the watchdog get serviced.
+    // Yield so Wi-Fi, USB-CDC and the watchdog get serviced.
     delay(1);
 }
 

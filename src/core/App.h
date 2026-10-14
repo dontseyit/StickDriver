@@ -2,12 +2,11 @@
 // -----------------------------------------------------------------------------
 //  The app contract.
 //
-//  Everything the device does is an App, including the launcher. An app is
-//  described by a static AppInfo and built on demand by a factory, so an app
-//  that is not running costs nothing but its AppInfo.
+//  Every feature of the device is an App, including the launcher. Each app has
+//  a static AppInfo and a factory that builds the app on demand. An app that
+//  is not running uses only the memory of its AppInfo.
 //
-//  Adding an app is one .cpp file ending in SD_REGISTER_APP(...). There is no
-//  central list to edit, so a new app cannot break an existing one.
+//  To add an app, write one .cpp file that ends in SD_REGISTER_APP(...).
 // -----------------------------------------------------------------------------
 #include "core/Caps.h"
 #include "core/Event.h"
@@ -23,54 +22,46 @@ struct AppInfo {
     const char* id       = "";       ///< stable identifier; also the NVS namespace
     const char* title    = "";       ///< shown in the launcher
     const char* subtitle = "";       ///< one-line description
-    const char* group    = "MISC";   ///< kind of tool; shown by HELP, not sorted on
-    /// Where the tool sits in the launcher. Lower comes first, and tools sharing
-    /// a number fall back to their titles.
+    const char* group    = "MISC";   ///< kind of tool, shown by HELP
+    /// Sets the tool's position in the launcher. Lower values come first, and
+    /// tools with the same value sort by title. No other field affects the order.
     ///
-    /// The tools are numbered in tens, so one can be moved or inserted without
-    /// renumbering its neighbours. The default is past all of them and before
-    /// HELP, which stays last: a new tool turns up at the end of the list, where
-    /// it is visible without displacing anything.
-    ///
-    /// This is the only thing that decides the order, and each tool states its
-    /// own: there is no list to edit, so adding a tool stays one file.
+    /// Tools are numbered in tens, so a tool can move or be inserted without
+    /// renumbering its neighbours. The default puts a new tool after all
+    /// numbered tools and before HELP. HELP is always last.
     uint8_t     order    = 200;
-    /// The app that lists this one instead of the launcher: a game names GAMES.
-    /// The launcher skips anything with a parent and the parent lists whatever
-    /// names it, so a nested tool is still one file. It stays a registered app
-    /// in every other way, and Back inside it returns to the parent.
+    /// Id of the app that lists this one in place of the launcher. Each game
+    /// sets it to "games". The launcher skips apps with a parent, and the
+    /// parent lists every app that names it. Back inside a nested app returns
+    /// to the parent.
     const char* parent   = nullptr;
     CapMask     needs    = 0;        ///< hardware acquired before onStart()
     uint8_t     rotation = 1;        ///< 0/2 = portrait 135x240, 1/3 = landscape
     uint16_t    tickHz   = 30;       ///< desired onTick() rate
     uint16_t    drawHz   = 30;       ///< desired onDraw() rate
-    /// Core clock while this app runs, MHz. 240 is the default, so declaring
-    /// nothing changes nothing.
+    /// Core clock in MHz while this app runs. The default is 240.
     ///
-    /// A tool that draws a list and waits for a press can say 160 and idle at
-    /// 27.6 mA instead of 32.9. APB is a fixed 80 MHz on the S3 whatever this
-    /// is, so display SPI and I2S do not move with it.
-    /// Compute-bound work gains nothing.
+    /// A tool that draws a list and waits for a press can set 160 and idle at
+    /// 27.6 mA instead of 32.9 mA. APB stays at 80 MHz on the S3 at any core
+    /// clock, so display SPI and I2S timing does not change. Keep 240 for
+    /// compute-bound work, where a lower clock saves nothing.
     uint16_t    cpuMhz   = 240;
-    /// Seconds without a press or a pick-up before the panel dims. Zero, the
-    /// default, means whatever SYSTEM's SETTINGS page is set to. A tool that is
-    /// carried and listened to rather than watched can name fewer seconds than
-    /// the device would, since the panel is the largest load on the cell.
-    /// Blanking stays at the framework's three minutes.
+    /// Seconds without a press or a pick-up before the panel dims. The default,
+    /// 0, uses the value set on SYSTEM's SETTINGS page. A tool the user listens
+    /// to without watching can set fewer seconds to save power. Blanking still
+    /// happens after the framework's fixed three minutes.
     uint16_t    dimAfterSec = 0;
     uint16_t    accent   = 0;        ///< RGB565 accent, 0 = use the theme default
     bool        fullscreen = false;  ///< suppress the framework status bar/footer
 
     // -- for the HELP app ----------------------------------------------------
-    /// Three short strings. They live here rather than in a table inside HELP
-    /// for the same reason as everything else about an app: a central list
-    /// would need editing for every new tool. HELP renders what is registered.
+    /// HELP shows these three strings for every registered app.
     ///
-    /// Keep them short. The panel is 240x135 and a page holds about eight
-    /// lines; HELP warns in a debug build when one does not fit.
+    /// Keep them short. A page on the 240x135 panel holds about eight lines,
+    /// and a debug build of HELP warns when a string does not fit.
     const char* what = nullptr;  ///< what the tool is, in a sentence or two
-    const char* how  = nullptr;  ///< how it is driven
-    const char* care = nullptr;  ///< the thing that will catch you out
+    const char* how  = nullptr;  ///< how to operate it
+    const char* care = nullptr;  ///< what the user must watch out for
 };
 
 class App;
@@ -93,8 +84,8 @@ public:
     /// Fixed-rate logic, `dtUs` microseconds since the previous tick.
     virtual void onTick(uint32_t dtUs) { (void)dtUs; }
 
-    /// Render a whole frame. The canvas is already cleared and is pushed by the
-    /// framework, so apps never see a torn frame.
+    /// Render a whole frame. The canvas is already cleared, and the framework
+    /// pushes it to the panel, so apps never show a torn frame.
     virtual void onDraw(ui::Canvas& c) { (void)c; }
 
     /// Optional per-app hint line drawn by the framework in the footer.

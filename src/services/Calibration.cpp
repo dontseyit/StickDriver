@@ -10,9 +10,8 @@ namespace {
 
 constexpr const char* kNs = "calib";
 
-/// Suffix appended to a key for its "somebody measured this" flag. A separate
-/// entry rather than a sentinel value, because every sentinel worth choosing is
-/// also a legal calibration.
+/// Suffix for the key of each value's "measured" flag. The flag is a separate
+/// entry because any sentinel float could also be a real calibration.
 constexpr const char* kSetSuffix = "!";
 
 const CalSpec kSpecs[kCalCount] = {
@@ -22,16 +21,14 @@ const CalSpec kSpecs[kCalCount] = {
         .part     = "ES8311",
         .quantity = "dBFS to dB SPL",
         .unit     = "dB",
-        // An idle room reads about -60 dBFS on this hardware at unity gain and
-        // a quiet room is roughly 35 dB SPL, putting full scale near 95 dB
-        // above the reading. Good to maybe +/-10 dB: enough that an
-        // uncalibrated level is plausible rather than a negative number.
+        // An idle room reads about -60 dBFS on this hardware at unity gain,
+        // and a quiet room is about 35 dB SPL. That puts the offset near
+        // 95 dB, accurate to about +/-10 dB.
         .nominal  = 95.0f,
         .lo       = 40.0f,
         .hi       = 140.0f,
-        // Not adjustable blind. The offset is not a quantity anyone knows: you
-        // dial the number the reference meter shows, which needs a live level
-        // next to it.
+        // The user sets this by matching a live level to a reference meter,
+        // so it has no step.
         .step     = 0.0f,
         .where    = "ANALYSER or ROOMS, level page",
     },
@@ -129,19 +126,18 @@ void Calibration::save(CalId id) {
     s.putBool(flag, _set[i]);
 }
 
-/// Values that were calibrated before this store existed.
+/// Copies calibrations from the stores that held them before this one.
 ///
-/// Read once and written here, then left alone: the old keys are not deleted,
-/// so downgrading to a build without this file finds its calibration intact.
-/// They are consulted only when this store has nothing, so a later calibration
-/// here is never overwritten by the stale copy over there.
+/// The old keys stay in place, so an older build still finds its calibration.
+/// This reads an old key only when this store has no measured value, so a
+/// newer calibration here always wins.
 void Calibration::migrate() {
     if (!_set[static_cast<int>(CalId::MicOffsetDb)]) {
         Settings s("analyser", /*readOnly*/ true);
         if (s.ok() && s.getBool("caldone", false)) {
             const float v = s.getFloat("cal", 0.0f);
-            // The old store kept the offset relative to nothing when unset, so
-            // only a genuinely calibrated one is worth carrying over.
+            // Copy only a positive offset. The old store holds no usable value
+            // otherwise.
             if (v > 0.0f) {
                 set(CalId::MicOffsetDb, v);
                 SD_LOGI("calib", "took the microphone offset from ANALYSER");

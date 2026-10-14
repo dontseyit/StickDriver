@@ -1,11 +1,11 @@
 #pragma once
 // -----------------------------------------------------------------------------
-//  AppManager - lifecycle, scheduling and the shared frame.
+//  AppManager: lifecycle, scheduling and the shared frame.
 //
 //  Owns the one canvas, runs each app at its declared tick and draw rates, and
 //  keeps a small navigation stack so an app can open a sub-app and get control
-//  back. Transitions are deferred to the end of a loop iteration, so an app can
-//  ask to be closed from inside its own event handler.
+//  back. It defers transitions to the end of a loop iteration, so an app can
+//  close itself from inside its own event handler.
 // -----------------------------------------------------------------------------
 #include "core/App.h"
 #include "ui/Canvas.h"
@@ -38,28 +38,27 @@ public:
     void toast(const char* msg, uint16_t colour = 0, uint32_t ms = 1200);
 
     /// Claim hardware beyond what the running app declared, for a capability it
-    /// only sometimes needs. Passing 0 drops back to the declared set, which is
-    /// restored when the next app starts, so a forgotten release cannot leak a
-    /// peripheral into another app.
+    /// only sometimes needs. Pass 0 to return to the declared set. The next
+    /// app starts with its own declared set, so an extra claim never outlives
+    /// its app.
     void requestCaps(CapMask extra);
 
-    /// Turn the panel, for an app that reorients itself to how it is held. Both
-    /// of these are presentation overrides rather than settings: the next app's
-    /// declared values are restored when it starts.
+    /// Rotate the panel, for an app that reorients itself to how it is held. This
+    /// and setChrome() last until the next app starts with its own declared
+    /// values.
     ///
-    /// Call from onTick, not onDraw. The frame buffer is freed and reallocated,
-    /// and doing that mid-frame would push a buffer of the wrong shape.
+    /// Call from onTick. Calling from onDraw frees and reallocates the frame
+    /// buffer mid-frame and pushes a buffer of the wrong shape.
     void setRotation(uint8_t rotation);
 
-    /// Hide the status bar, the footer and any toast, for a view meant to be
-    /// looked at from across a room rather than read.
+    /// Show or hide the status bar, the footer and any toast. Hide them for a
+    /// view meant to be seen from across a room.
     void setChrome(bool on);
     bool chrome() const { return _chrome; }
 
-    /// Stop pushing frames to the panel for `ms`. The screen holds its last
-    /// content and the SPI bus goes quiet, which is the only way to test
-    /// whether display traffic couples into audio, an analogue input or a
-    /// radio. The app keeps ticking.
+    /// Stop pushing frames to the panel for `ms`. The screen keeps its last
+    /// content, the SPI bus stays idle and the app keeps ticking. Use it to test
+    /// whether display traffic couples into audio, an analogue input or a radio.
     void suspendDrawing(uint32_t ms);
     bool drawingSuspended() const;
 
@@ -73,8 +72,8 @@ private:
     void   render(uint32_t nowMs);
     void   processPending();
 
-    /// Turns the panel down, then off, when nothing has happened for a while.
-    /// The app underneath goes on ticking, recording and serving.
+    /// Dims the panel, then turns it off, after a period with no press or
+    /// pick-up. The app keeps ticking, recording and serving.
     void   updateBacklight();
     void   wakeBacklight();
 
@@ -101,9 +100,8 @@ private:
 
     enum class Backlight : uint8_t { Awake, Dimmed, Blank };
     Backlight _backlight  = Backlight::Awake;
-    /// What the app had the brightness at before dimming started, so a wake
-    /// restores that rather than a framework constant. Zero until the first
-    /// sample, and nothing dims before then.
+    /// The app's brightness before dimming started. A wake restores this value.
+    /// It is zero until the first sample, and nothing dims before then.
     uint8_t  _wakeBright  = 0;
 };
 

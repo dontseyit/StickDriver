@@ -1,30 +1,17 @@
 #pragma once
 // -----------------------------------------------------------------------------
-//  PageRegistry - the set of pages the web console serves, populated at
+//  PageRegistry: the set of pages the web console serves, populated at
 //  static-init time by SD_REGISTER_PAGE.
 //
-//  An app is added to this device by writing one translation unit and putting
-//  SD_REGISTER_APP at the bottom of it. Nothing else is edited, and removing
-//  the app is removing the file. The web console had the opposite: a page meant
-//  an include, a route, a handler body, a handler declaration, and a
-//  hand-written link in however many footers somebody remembered. Five edits,
-//  all in a file belonging to NOTES, for a page that was not about notes.
+//  Pages register themselves the same way apps do. To add a page, write one
+//  translation unit that ends in SD_REGISTER_PAGE; to remove it, delete the
+//  file. Routes, footer links and the front page's buttons all come from the
+//  registry, so no other file changes.
 //
-//  It cost what that always costs. PLACE was removed and its five routes had to
-//  be found by hand in another app's file; the footers were lists nothing kept
-//  true; and the stylesheet had been copied once and drifted.
-//
-//  So pages register themselves, exactly as apps do, and everything that used
-//  to be a list is derived from the registry. Deleting a feature's file deletes
-//  its routes and its place in every other page's footer with it.
-//
-//  There is no Arduino in this header, on purpose. Which of two paths a request
-//  matches, whether a path was registered twice, and which links belong in a
-//  footer are all questions about a list, and a list can be tested on a laptop.
-//  Everything that needs a socket lives in web/Console.h, so this half compiles
-//  into the host tests; see test/test_web. That is why Method is an enum of our
-//  own rather than HTTPMethod, and why Page is only forward-declared: a pointer
-//  to a function taking an incomplete type needs nothing but its name.
+//  Keep Arduino out of this header. Route matching, duplicate checks and footer
+//  links are list logic, and test/test_web runs them on the host. Put code that
+//  needs a socket in web/Console.h. For the same reason Method is a local enum
+//  in place of HTTPMethod, and Page is only forward-declared.
 // -----------------------------------------------------------------------------
 #include <cstddef>
 #include <cstdint>
@@ -33,40 +20,37 @@ namespace sd {
 
 class Page;
 
-/// How a page is asked for. Ours rather than the server's, so this header costs
-/// nothing to include and compiles without an Arduino.
+/// The HTTP method a page answers. It is defined here so this header compiles
+/// without Arduino.
 enum class Method : uint8_t { Get, Post };
 
-/// What a page does when it is asked for. It is handed the request and decides
-/// whether to open a document at all; see Page in web/Console.h.
+/// The function that answers a page's requests. It receives the request and
+/// decides whether to open a document; see Page in web/Console.h.
 using PageFn = void (*)(Page&);
 
 struct PageInfo {
-    /// The path, with its leading slash. Two pages may share one path only if
-    /// their methods differ, which is how a form posts to the page it came from.
+    /// The path, starting with '/'. Two pages may share a path only if their
+    /// methods differ. A form uses this to post back to its own page.
     const char* path = nullptr;
     Method      method = Method::Get;
 
-    /// The document title. A page free to write whatever heading it likes still
-    /// wants a fixed name in the browser's tab and in everybody else's footer.
+    /// The fixed document title shown in the browser tab. The page writes its
+    /// own <h1>, and that heading may differ.
     const char* title = nullptr;
 
-    /// How this page reads as a link in every OTHER page's footer. Null keeps
-    /// it out of the navigation, which is what a picture or a CSV wants: those
-    /// are reached from a page, never from a list of places to go.
+    /// The link text for this page in other pages' footers and on the front
+    /// page. Leave it null for a page reached only from another page, such as a
+    /// picture or a CSV.
     const char* nav = nullptr;
 
-    /// What the page says about itself, written out between the body and the
-    /// links exactly as it stands, so it is HTML and prose wanting two
-    /// paragraphs simply is two. Null for a page that needs no explaining.
+    /// HTML that the frame writes unchanged between the body and the footer
+    /// links, or null for none.
     const char* note = nullptr;
 
-    /// Rules only this page needs, written into the console's own <style> after
-    /// the frame's. Null for a page dressed entirely in what the frame offers.
+    /// CSS rules only this page needs, or null. The frame writes them into its
+    /// own <style> block after the shared rules.
     ///
-    /// A rule TWO pages use belongs in the frame instead, never copied into
-    /// both; see kStyle in web/Console.cpp for what happened the last time one
-    /// design was written down twice.
+    /// Put a rule that two pages use in kStyle in web/Console.cpp.
     const char* css = nullptr;
 
     PageFn fn = nullptr;
@@ -83,28 +67,24 @@ public:
 
     static PageRegistry& instance();
 
-    /// Refuses a page with no path or no function, a second page with the same
-    /// path AND method, and anything past kMaxPages. Refusing rather than
-    /// overwriting matters: two pages claiming one route is a mistake somebody
-    /// has to see, and the winner would otherwise depend on link order.
+    /// Refuses a page with no path, no function or no leading '/' in its path.
+    /// Also refuses a second page with the same path and method, and any page
+    /// past kMaxPages. Returns false for a refused page and leaves the registry
+    /// unchanged.
     bool add(const PageInfo& info);
 
     size_t          count() const { return _count; }
     const PageInfo& at(size_t i) const { return *_pages[i]; }
 
-    /// The page for a request, or null. Method is part of the question because
-    /// GET / and POST /add are different pages that may share a path.
+    /// The page for a path and method, or null. A GET and a POST on one path
+    /// are different pages.
     const PageInfo* find(const char* path, Method m) const;
 
-    /// The links that belong in `path`'s footer: every registered page with a
-    /// nav label, except the one asking. Returns how many were written.
-    ///
-    /// Derived rather than declared, which is the point: a page that is deleted
-    /// stops appearing in every other footer with nobody remembering to look.
+    /// Write to `out` every registered page with a nav label, except pages at
+    /// `path`. Returns how many it wrote, at most `max`.
     int navFor(const char* path, const PageInfo** out, int max) const;
 
-    /// Only the tests need this: a test that could not start from empty would
-    /// be a test of whatever ran before it.
+    /// Empty the registry. Only tests call this, so each test starts empty.
     void clear() { _count = 0; }
 
 private:

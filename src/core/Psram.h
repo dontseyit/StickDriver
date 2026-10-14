@@ -1,16 +1,15 @@
 #pragma once
 // -----------------------------------------------------------------------------
-//  Psram - one way to take a big scratch buffer, and one way to give it back.
+//  Psram: allocate and free large scratch buffers.
 //
-//  Several tools need a block larger than the stack will hold: two 2048-point
-//  microphone blocks and their FFT scratch, a waterfall, seconds of PCM. All of
-//  it wants PSRAM and none of it outlives the app.
+//  Several tools need blocks too large for the stack, such as FFT input and
+//  scratch, a waterfall or seconds of PCM. These blocks belong in PSRAM, and
+//  each one lives no longer than its app.
 //
-//  The fallback is malloc rather than `new (std::nothrow) T[n]`, which is the
-//  point of the pair. Callers free with heap_caps_free(), correct for
-//  heap_caps_malloc and undefined for an array from new[]. One allocator makes
-//  one free function right for either, and these are arrays of scalars, so
-//  there is no constructor for new[] to have run.
+//  Both paths allocate with heap_caps_malloc, so bigFree() releases either one.
+//  Keep the fallback on heap_caps_malloc, because heap_caps_free() on an array
+//  from new[] is undefined. bigAlloc() runs no constructors, so use it only for
+//  arrays of scalars.
 // -----------------------------------------------------------------------------
 #include <esp_heap_caps.h>
 
@@ -18,8 +17,9 @@
 
 namespace sd {
 
-/// `n` elements in PSRAM, or in the default heap if PSRAM is full or absent.
-/// Null when neither could, which every caller checks. Uninitialised, as malloc.
+/// Allocates `n` elements in PSRAM, or in the default heap if PSRAM is full or
+/// absent. Returns null when both fail, so check the result. The memory is
+/// uninitialised.
 template <typename T>
 T* bigAlloc(size_t n) {
     const size_t bytes = sizeof(T) * n;
@@ -28,7 +28,7 @@ T* bigAlloc(size_t n) {
     return static_cast<T*>(p);
 }
 
-/// Gives back anything from bigAlloc. Null is fine, as with free().
+/// Frees a block from bigAlloc(). Null is allowed, as with free().
 inline void bigFree(void* p) { heap_caps_free(p); }
 
 }  // namespace sd

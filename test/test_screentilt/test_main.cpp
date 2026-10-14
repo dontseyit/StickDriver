@@ -58,8 +58,8 @@ void test_upright_leaning_back_moves_the_bubble_up(void) {
 }
 
 void test_on_its_end_the_two_tilts_still_land_on_the_screen_axes(void) {
-    // Standing on its right end, the screen's horizontal is vertical in the
-    // world, so the out-of-screen axis takes the across slot.
+    // With the device on its right end, the screen's horizontal is vertical in
+    // the world. The out-of-screen axis then takes the across slot.
     const ScreenTilt back = tiltFor(Face{1, 1.0f}, Vec3{0.0f, kC, kS});
     TEST_ASSERT_FLOAT_WITHIN(0.05f, kDeg, back.across);
     TEST_ASSERT_FLOAT_WITHIN(0.05f, 0.0f, back.up);

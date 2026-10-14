@@ -1,23 +1,25 @@
 #pragma once
 // -----------------------------------------------------------------------------
-//  LEVEL - digital level and protractor.
+//  LEVEL: digital level and protractor.
 //
 //    LEVEL       two-axis inclination against gravity, or a surface set by ZERO
 //    PROTRACTOR  zero on one face, rotate to another, read the angle turned
 //                through, plus the miter setting for a joint of that angle
-//    ROTATION    the same question asked of the gyroscope
+//    ROTATION    the angle turned through, measured by the gyroscope
 //
-//  PROTRACTOR and ROTATION measure the same thing by different physics and fail
-//  in opposite directions, so they sit on adjacent screens. PROTRACTOR is exact
-//  and drift-free because gravity is absolute, but it cannot see rotation about
-//  gravity and saturates at 180 deg. ROTATION sees any axis and counts unlimited
-//  signed turns, but integrates a rate, so its error grows with time moving and
-//  it needs its own zero each session. The screen says which one is answering.
+//  PROTRACTOR and ROTATION measure the same angle with different sensors, on
+//  adjacent screens. PROTRACTOR reads gravity, so it is exact and does not
+//  drift. It cannot see rotation about gravity and saturates at 180 deg.
 //
-//  Accuracy comes from reversal calibration (the instrument's own zero error,
-//  including die-to-case misalignment no sensor trim sees), flip calibration
-//  (accelerometer bias and scale), and settled averaging, in that order. See
-//  src/mathx/Inclinometer.h for the maths and its host-side tests.
+//  ROTATION integrates the gyro rate, so it works about any axis and counts
+//  signed turns without limit. Its error grows with time spent moving, and it
+//  needs its own zero each session. The screen shows which sensor answers.
+//
+//  Accuracy comes from reversal calibration, flip calibration and settled
+//  averaging, in that order. Reversal removes the instrument's own zero error,
+//  including die-to-case misalignment that no sensor trim corrects. Flip
+//  removes accelerometer bias and scale error. See src/mathx/Inclinometer.h
+//  for the maths and its host-side tests.
 // -----------------------------------------------------------------------------
 #include "core/App.h"
 #include "mathx/Capture.h"
@@ -29,7 +31,8 @@
 
 namespace sd::level {
 
-/// Persisted calibration. Magic-tagged and versioned so a reshape is ignored.
+/// Persisted calibration. Bump kCalVersion when the layout changes; loadCal()
+/// ignores a record whose magic or version does not match.
 struct CalRecord {
     uint32_t magic;
     uint16_t version;
@@ -41,8 +44,8 @@ struct CalRecord {
 constexpr uint32_t kCalMagic   = 0x5644'4C56;  // "VLDV"
 constexpr uint16_t kCalVersion = 1;
 
-/// How hard the reading is damped. Checking a still surface and chasing a live
-/// adjustment want opposite filters, so this is a setting, not a constant.
+/// How hard the reading is damped. The user picks a preset from the menu;
+/// Heavy suits a still surface and Fast a live adjustment.
 struct DampingPreset {
     const char* name;
     float       alphaSlow;     ///< smoothing at rest
@@ -53,7 +56,7 @@ struct DampingPreset {
 };
 extern const DampingPreset kDamping[3];
 
-/// The in-app menu. Here so LevelApp.cpp and LevelDraw.cpp cannot disagree.
+/// The in-app menu items, shared by LevelApp.cpp and LevelDraw.cpp.
 enum MenuId : int {
     kMenuHold = 0,
     kMenuTone,
@@ -105,7 +108,8 @@ private:
     // -- audio ---------------------------------------------------------------
     void  setTone(uint8_t idx);
     void  updateTone(uint32_t nowMs);
-    /// The sonified quantity and whether its sign means anything. False if none.
+    /// Gets the value to sound and whether its sign matters. Returns false when
+    /// nothing should sound.
     bool  toneSource(float& valueDeg, bool& directional) const;
 
     // -- tuning --------------------------------------------------------------
@@ -160,7 +164,8 @@ private:
     bool moving() const { return _movingFlag; }
 
     // -- rotation (the gyroscope half) ---------------------------------------
-    /// Started only when ROTATION first opens, so a level needs no HOLD STILL.
+    /// Opens ROTATION and starts measuring the gyro zero. The other screens
+    /// never wait for a gyro zero.
     void enterRotation();
 
     GyroCal         _gyroCal;

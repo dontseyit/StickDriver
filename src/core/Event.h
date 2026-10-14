@@ -2,18 +2,18 @@
 // -----------------------------------------------------------------------------
 //  Input events.
 //
-//  The StickS3 gives two usable buttons plus the power key, so the grammar is
-//  tight and identical in every app. The framework fixes the two universal
-//  gestures and hands everything else to the focused app:
+//  The StickS3 has two usable buttons plus the power key. Every app uses the
+//  same button grammar. The framework fixes the two universal gestures and
+//  passes everything else to the focused app:
 //
 //    A  click / hold / repeat   primary action, app-defined
 //    B  click                   secondary action, app-defined
 //    B  hold                    BACK
-//    A+B                        MENU, the moment both are down; nothing else
-//                               comes out of it (mathx/ButtonGrammar.h)
+//    A+B                        MENU, as soon as both are down; it produces
+//                               no other event (mathx/ButtonGrammar.h)
 //
-//  Both are offered to the app first and handled centrally only if it declines,
-//  so BACK always leads somewhere and no app can trap the user.
+//  The app receives BACK and MENU first. The framework handles them when the
+//  app does not consume them, so BACK always leaves the app.
 // -----------------------------------------------------------------------------
 #include <cstdint>
 

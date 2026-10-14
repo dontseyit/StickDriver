@@ -1,24 +1,16 @@
 // -----------------------------------------------------------------------------
-//  IndexPage - what a phone is shown first: this device's own numbers, and a
-//  button per page that registered itself.
+//  IndexPage: the front page, with the device's raw readings and a button per
+//  registered page.
 //
-//  It belongs to the base rather than to an app, and that is the whole point.
-//  The front page used to be NOTES' form, for the accidental reason that NOTES
-//  was the first app to want a phone attached, so deleting apps/notes/ took the
-//  console's root page with it - and the captive portal redirects EVERY request
-//  to "/", so the device would have answered a phone with a redirect to a
-//  redirect. A firmware with no apps compiled in still serves this.
+//  The base owns this page, so a firmware with no apps compiled in still serves
+//  it. The captive portal redirects every unregistered request to "/", and
+//  without a page there a phone gets a redirect to a redirect.
 //
-//  It knows no app either. The buttons are the registry's nav labels, so a page
-//  arrives here by existing and leaves by being deleted, and this file is not
-//  edited for either.
+//  The buttons are the registry's nav labels, so adding or removing a page
+//  needs no edit here.
 //
-//  The table is the raw reading and nothing else: no mood, no interpretation, no
-//  history. That is /device's job and it asks the services for all of it. What
-//  is here is what somebody holding the device wants confirmed in one glance -
-//  is it charging, is it hot, is it running out of memory - and none of it was
-//  on the web at all before, the panel's SYSTEM app being the only place to
-//  read it.
+//  The table shows uptime, battery, free memory, die temperatures and CPU clock
+//  as raw readings. Put interpretation, mood and history on /device.
 // -----------------------------------------------------------------------------
 #include "mathx/Thermal.h"
 #include "mathx/Words.h"
@@ -34,12 +26,11 @@
 namespace sd {
 namespace {
 
-/// The dies as read, and only the ones that answered. A sensor that said
-/// nothing is left out rather than shown as zero: zero is a temperature.
+/// Write a row per die temperature sensor that returned a reading. A sensor
+/// with no reading gets no row, because a zero would look like a real reading.
 ///
-/// The PMIC is absent on purpose. Its TEMP channel reads millivolts with no
-/// published transfer function, so the one place it is shown says so in full;
-/// see services/ThermalService.h. A row here would be a number pretending.
+/// The PMIC is left out. Its TEMP channel reads millivolts with no published
+/// conversion to degrees; see services/ThermalService.h.
 void dies(WebOut& o) {
     const ThermalReading& r = services().thermal().reading();
     for (int i = 0; i < kTempSourceCount; ++i) {
@@ -58,7 +49,7 @@ void vitals(WebOut& o) {
     sayDurationLong(millis() / 1000u, buf, sizeof(buf));
     o.row("up", "%s", buf);
 
-    // Before the first poll the percentage is -1, which is not a charge level.
+    // The percentage is -1 until the first poll, so show only the voltage.
     if (pwr.percent() >= 0) {
         o.row("battery", "%d %%<span class=r>%.2f V%s</span>", pwr.percent(),
               static_cast<double>(pwr.volts()),
@@ -92,8 +83,8 @@ void indexPage(Page& p) {
            radio.apAddress(), phones, phones == 1 ? "" : "s", served,
            served == 1 ? "" : "s");
 
-    // The navigation, in the body and as buttons: on the front page it IS the
-    // page. Asking for it here also keeps it out of this page's own footer.
+    // The front page shows the navigation as buttons in the body. Calling
+    // links() also keeps it out of this page's footer.
     p.links();
 
     vitals(o);

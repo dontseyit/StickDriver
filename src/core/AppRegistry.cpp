@@ -24,11 +24,8 @@ const AppEntry* AppRegistry::find(const char* id) const {
 }
 
 void AppRegistry::sort() {
-    // AppInfo::order, then title. Group is not drawn, so sorting by it put RIDE
-    // between LEVEL and ROBOT JIG for no visible reason.
-    //
-    // Insertion sort: n is tiny and it is stable, so apps sharing both keys stay
-    // in registration order.
+    // Sort by AppInfo::order, then title. Insertion sort suits the short list
+    // and is stable, so apps with equal keys keep registration order.
     auto before = [](const AppInfo& a, const AppInfo& b) {
         if (a.order != b.order) return a.order < b.order;
         return std::strcmp(a.title, b.title) <= 0;

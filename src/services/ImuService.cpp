@@ -10,10 +10,8 @@ namespace {
 constexpr uint8_t kChipId  = 0x00;  ///< reads 0x24 on a BMI270
 constexpr uint8_t kAccConf = 0x40;  ///< [7] filter perf, [6:4] bandwidth, [3:0] ODR
 
-/// Finds the sensor rather than assuming where it is. The BMI270's address
-/// depends on how its SDO pin is strapped, and a hard-coded guess that misses
-/// fails silently: the write returns an error nobody looks at and the rate
-/// stays put, which looks like the feature not existing.
+/// Probes 0x68 and 0x69 for the BMI270 chip ID and returns the address, or 0.
+/// The address depends on how the SDO pin is strapped.
 uint8_t findBmi270() {
     for (const uint8_t addr : {0x68, 0x69}) {
         uint8_t id = 0;
@@ -75,14 +73,11 @@ bool ImuService::begin() {
         SD_LOGE("imu", "no IMU detected");
         return false;
     }
-    // M5Unified's auto-offset trim continuously nudges the zero point, which is
-    // exactly wrong for an instrument: it would slowly absorb a real tilt and
-    // call it bias. The level does its own deliberate calibration instead.
+    // Disable M5Unified's auto-offset trim. It moves the zero point over time
+    // and slowly absorbs a real tilt as bias. The level app calibrates itself.
     M5.Imu.setCalibration(0, 0, 0);
-    // Assert the rate rather than assume it. The sensor keeps its configuration
-    // across everything short of a power cycle, so an app that raised it and
-    // exited would leave the level and the shock logger reading a sensor whose
-    // rate their filter constants were never written for.
+    // The sensor keeps its rate until a power cycle. Reset it to the 100 Hz
+    // that the level's and shock logger's filter constants assume.
     setSampleRate(100);
     _samples = 0;
     _rateHz  = 0.0f;

@@ -13,18 +13,20 @@
 
 namespace sd::level {
 
-// Measured on the host against a simulated BMI270 (test_main.cpp): settle time
-// to within 1% of a 5 degree step, then residual wander under zero-mean shake.
+// Host tests against a simulated BMI270 (test_main.cpp) give these figures.
+// "settle" is the time to within 1% of a 5 degree step. The other columns are
+// the residual wander under zero-mean shake of that size.
 //
 //              settle    3 mg    20 mg     50 mg
 //   Fast        1.3 s   0.001    0.007     0.259 deg
 //   Normal      2.8 s   0.000    0.003     0.196 deg
 //   Heavy       5.9 s   0.003    0.001     0.112 deg
 //
-// Wander climbs at 50 mg where the disturbance crosses the knee; by then the
-// surface is too shaky for a tenth of a degree, which is what MOVING says. Each
-// stability threshold sits above that preset's filtered noise floor: tighter and
-// STABLE never latches, so the display flicks between sample and window mean.
+// Wander climbs at 50 mg, where the disturbance crosses the knee. A surface
+// that shaky cannot give a tenth of a degree, and the app shows MOVING. Keep
+// each stability threshold above its preset's filtered noise floor. A tighter
+// threshold never latches STABLE, and the display flicks between the sample
+// and the window mean.
 const DampingPreset kDamping[3] = {
     {"Fast",   0.015f, 0.30f, 0.004f, 0.12f, "1.3 s - chasing an adjustment"},
     {"Normal", 0.005f, 0.22f, 0.004f, 0.07f, "2.8 s - general use"},
@@ -40,8 +42,8 @@ constexpr AppInfo kInfo{
     .group    = "MEASURE",
     .order    = 60,
     .needs    = Cap::Display | Cap::Imu,
-    .rotation = 1,     // landscape: the vial wants the width
-    .tickHz   = 200,   // poll faster than the BMI270 produces, never miss one
+    .rotation = 1,     // landscape, for the width of the vial
+    .tickHz   = 200,   // poll above the BMI270 output rate to miss no sample
     .drawHz   = 25,
     .accent   = ui::theme::kCyan,
     .what     = "Two-axis tilt, a protractor for the angle between two faces, and a gyro gauge for turns gravity cannot see.",
@@ -50,14 +52,15 @@ constexpr AppInfo kInfo{
 };
 
 // ---- calibration wizards ----------------------------------------------------
-// Reversal: two poses on one surface, 180 deg apart. Removes the instrument's
-// own error without a surface known to be level.
+// Reversal takes two poses on one surface, 180 deg apart. It removes the
+// instrument's own error and needs no surface known to be level.
 constexpr WizStep kReversalSteps[] = {
     {"PLACE ON SURFACE", "any flat surface, need not be level", -1, 0},
     {"ROTATE 180 DEG",   "same spot, same face, spun half turn", -1, 0},
 };
 
-// Flip: six poses, one per axis direction. Removes bias and scale error.
+// Flip takes six poses, one per axis direction. It removes bias and scale
+// error.
 constexpr WizStep kFlipSteps[] = {
     {"TOP EDGE UP",   "stand it on its bottom edge", 0, +1},
     {"TOP EDGE DOWN", "flip 180 deg",                0, -1},
@@ -67,7 +70,8 @@ constexpr WizStep kFlipSteps[] = {
     {"SCREEN DOWN", "flip 180 deg",          2, -1},
 };
 
-// Percent of the service's already battery-safe ceiling.
+// Percent of the audio service's volume ceiling. The ceiling is already
+// battery-safe.
 constexpr uint8_t kToneVolume[4] = {0, 30, 60, 100};
 
 constexpr uint32_t kCaptureSamples = 200;  // ~2 s at 100 Hz
@@ -103,7 +107,8 @@ void LevelApp::setTone(uint8_t idx) {
     services().audio().stop();
 
     if (_toneIdx == 0) {
-        // Drop the speaker: a silent amplifier still draws from a 250 mAh cell.
+        // Release the speaker. A silent amplifier still draws current from the
+        // 250 mAh cell.
         apps().requestCaps(0);
         return;
     }
@@ -114,15 +119,17 @@ void LevelApp::setTone(uint8_t idx) {
 bool LevelApp::toneSource(float& valueDeg, bool& directional) const {
     directional = false;
 
-    // Silent unless the number is worth acting on: the user is not looking.
+    // Stay silent on a held, moving or invalid reading. The user acts on the
+    // tone without looking at the screen.
     if (_hold || moving() || !_reading.valid) return false;
 
-    // Silent through the menu and wizard: the speaker shares a chassis with the
-    // IMU, so a tone would shake the capture it is trying to average.
+    // Stay silent in the menu and wizard. The speaker shares a chassis with the
+    // IMU, so a tone would shake the capture being averaged.
     if (_screen == Screen::Menu || _screen == Screen::Wizard) return false;
 
     if (_screen == Screen::Protractor) {
-        // Approaching zero means back at the reference: transfer an angle by ear.
+        // The value nears zero as the device returns to the reference, so the
+        // user can transfer an angle by ear.
         if (!_protResult.valid) return false;
         valueDeg = _protResult.included;
         return true;
@@ -168,9 +175,9 @@ void LevelApp::applyDamping() {
 }
 
 // -----------------------------------------------------------------------------
-//  Motion gate. Compared against a slow baseline, not exactly 1 g, so a scale
-//  error is absorbed instead of latching MOVING on. The baseline freezes while
-//  moving so a long disturbance cannot drag it.
+//  Motion gate. It compares |a| against a slow baseline instead of exactly 1 g,
+//  so a scale error cannot latch MOVING on. The baseline freezes while moving,
+//  so a long disturbance cannot drag it.
 // -----------------------------------------------------------------------------
 void LevelApp::updateMotion(float mag) {
     if (!_magPrimed) {
@@ -191,7 +198,7 @@ void LevelApp::updateMotion(float mag) {
 }
 
 void LevelApp::updateReadouts(bool settled) {
-    // Two decimals only once settled, matching what the measurement supports.
+    // Two decimals once settled, one while settling.
     const float res = settled ? 0.01f : 0.1f;
     _rdA.configure(res);
     _rdB.configure(res);
@@ -215,7 +222,8 @@ void LevelApp::onStop() {
 void LevelApp::loadCal() {
     Settings s(kInfo.id, /*readOnly*/ true);
 
-    // Preferences first: an early return on an uncalibrated device loses them.
+    // Load preferences before the calibration record. The record branch
+    // returns early on an uncalibrated device and would skip them.
     _vialRangeIdx = static_cast<uint8_t>(s.getInt("range", 0)) % 3;
     _dampIdx      = static_cast<uint8_t>(s.getInt("damp", 1)) % 3;
     _toneIdx      = static_cast<uint8_t>(s.getInt("tone", 0)) % 4;
@@ -276,7 +284,8 @@ void LevelApp::clearCal() {
 // -----------------------------------------------------------------------------
 void LevelApp::onTick(uint32_t) {
     sampleImu();
-    // Outside the new-sample branch, so a stalled IMU falls silent, not stuck.
+    // Call this outside the new-sample branch, so a stalled IMU lets the tone
+    // fall silent instead of sticking.
     updateTone(millis());
 }
 
@@ -284,25 +293,25 @@ void LevelApp::sampleImu() {
     auto& imu = services().imu();
     if (!imu.poll()) return;
 
-    // Calibrate then filter: filtering raw counts smears bias across axes.
+    // Calibrate before filtering. Filtering raw counts smears bias across axes.
     const Vec3 cal = _inc.axisCal().apply(imu.accel());
     updateMotion(cal.norm());
 
     const Vec3 f = _filter.update(cal.normalized()).normalized();
     _stability.push(f);
 
-    // A settled reading quotes the window mean, a better estimate than the
-    // newest sample. That is where the extra decimal comes from.
+    // A settled reading uses the window mean, a better estimate than the newest
+    // sample. The mean supports the second decimal.
     _gravity = _stability.stable() ? _stability.mean() : f;
 
-    // The gyroscope half rides the same sample and uses _gravity, not the raw
-    // accelerometer: it is already calibrated and filtered.
+    // The gyroscope half uses the same sample. It reads the calibrated and
+    // filtered _gravity instead of the raw accelerometer.
     const uint32_t nowUs = imu.lastSampleUs();
     const float    dt    = (nowUs - _lastImuUs) * 1e-6f;
     _lastImuUs           = nowUs;
 
     if (_rotCal) {
-        // A sample taken while moving is no zero reference; start over.
+        // A sample taken while moving spoils the zero; start over.
         if (!isStationary(imu.gyro(), 2.0f)) {
             _gyroCal.reset();
         } else if (_gyroCal.add(imu.gyro())) {
@@ -317,7 +326,8 @@ void LevelApp::sampleImu() {
     }
 
     if (_capture.running() && _capture.feed(f)) {
-        // Complete here, not in draw, so no frame straddles two screens.
+        // Advance the wizard here, outside onDraw, so no frame shows parts of
+        // two wizard screens.
         wizardAdvance();
     }
     if (_hold) return;
@@ -477,7 +487,7 @@ bool LevelApp::onEvent(const InputEvent& ev) {
                 case kMenuFlip:     beginWizard(Wizard::FlipAxes); break;
                 case kMenuRange: {
                     _vialRangeIdx = (_vialRangeIdx + 1) % 3;
-                    // Tone spans the same range as the vial, so it means one thing.
+                    // The tone spans the same range as the vial.
                     ToneMapConfig tc = _toneMap.config();
                     tc.rangeDeg      = kVialRanges[_vialRangeIdx];
                     _toneMap.configure(tc);

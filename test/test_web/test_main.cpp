@@ -1,16 +1,9 @@
 // -----------------------------------------------------------------------------
 //  Host tests for the web console's page registry.  pio test -e native
 //
-//  The first thing outside mathx/ that the host build compiles, because the
-//  questions worth asking about a console are questions about a list: which
-//  page answers a request, whether two claim one route, what belongs in a
-//  footer. None of that needs a socket.
-//
-//  The traps are the reason for the tests. A route registered twice would be
-//  resolved by link order, which is to say by luck. A page appearing in its own
-//  footer offers a link back to where you already are. A form posting to the
-//  path it came from shares that path with a page. And a feature's pages sit
-//  under the feature's own path, so /notes must not answer for /notes/add.
+//  PageRegistry picks the page that answers a request, refuses a second page
+//  on one route and lists the pages for a footer. The tests run without a
+//  socket.
 // -----------------------------------------------------------------------------
 #include <unity.h>
 
@@ -22,8 +15,8 @@ using namespace sd;
 
 namespace {
 
-/// A page body that is never run. Every test here is about the list, and Page
-/// is only forward-declared in the header under test, which is the point.
+/// A page body the tests never run. The header under test only
+/// forward-declares Page.
 void nothing(Page&) {}
 
 PageInfo page(const char* path, Method m = Method::Get, const char* nav = nullptr) {
@@ -64,8 +57,8 @@ void test_a_path_nobody_registered_is_not_found(void) {
 }
 
 void test_the_method_is_part_of_the_question(void) {
-    // /add posts to the page / serves. They are two pages, and looking one up
-    // must never hand back the other.
+    // The /add form posts to /, the path the main page serves. The lookup keeps
+    // GET / and POST / apart.
     PageRegistry&  r    = fresh();
     const PageInfo get  = page("/", Method::Get);
     const PageInfo post = page("/", Method::Post);
@@ -76,8 +69,7 @@ void test_the_method_is_part_of_the_question(void) {
 }
 
 void test_one_route_cannot_be_claimed_twice(void) {
-    // Refused rather than overwritten. Two pages on one route is a mistake
-    // somebody has to see, and whichever won would depend on link order.
+    // add() refuses the second page and keeps the first.
     PageRegistry&  r     = fresh();
     const PageInfo first = page("/rides");
     const PageInfo again = page("/rides");
@@ -88,9 +80,8 @@ void test_one_route_cannot_be_claimed_twice(void) {
 }
 
 void test_a_path_under_another_page_is_its_own_page(void) {
-    // The pages of one feature sit under its own path - /notes, /notes/add,
-    // /notes/del - so a lookup must match the whole path and not a prefix of it.
-    // Matched loosely, a POST to /notes/add would find the page that lists them.
+    // A feature's pages share its path prefix (/notes, /notes/add, /notes/del).
+    // A lookup matches the whole path.
     PageRegistry&  r    = fresh();
     const PageInfo list = page("/notes", Method::Get, "notes");
     const PageInfo add  = page("/notes/add", Method::Post);
@@ -114,7 +105,8 @@ void test_a_page_that_could_never_answer_is_refused(void) {
     noFn.fn       = nullptr;
     TEST_ASSERT_FALSE(r.add(noFn));
 
-    // A path the server would never match, every request starting with a slash.
+    // Every request path starts with a slash, so a path without one never
+    // matches.
     const PageInfo noSlash = page("rides");
     TEST_ASSERT_FALSE(r.add(noSlash));
 
@@ -151,8 +143,7 @@ void test_a_page_does_not_link_to_itself(void) {
 }
 
 void test_a_page_with_no_label_is_not_somewhere_to_go(void) {
-    // A picture and a CSV are reached from a page, never from a list of places.
-    // Only a page that named itself appears.
+    // The footer lists only pages with a nav label. The PNG and CSV have none.
     PageRegistry&  r   = fresh();
     const PageInfo png = page("/ride.png");
     const PageInfo csv = page("/ride.csv");
@@ -167,8 +158,8 @@ void test_a_page_with_no_label_is_not_somewhere_to_go(void) {
 }
 
 void test_a_form_does_not_put_the_page_it_returns_to_in_its_own_footer(void) {
-    // POST / and GET / are different pages sharing one path. Compared by
-    // pointer rather than path, the form would list the page it posts back to.
+    // POST / and GET / share one path. navFor() excludes by path, so the form at
+    // / leaves GET / out of its footer.
     PageRegistry&  r    = fresh();
     const PageInfo get  = page("/", Method::Get, "notes");
     const PageInfo post = page("/", Method::Post);

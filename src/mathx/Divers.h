@@ -1,30 +1,28 @@
 #pragma once
 // -----------------------------------------------------------------------------
-//  Divers - the game, with no hardware in it. A formation shooter in the style
-//  of Galaxian (1979), which is where the three rules below come from.
+//  Divers holds the game rules and no hardware code. It is a formation shooter
+//  in the style of Galaxian (1979), the source of the three rules below.
 //
-//  Everything the game decides lives here: where the formation sits, when an
-//  alien breaks out of it, how a dive curves, what a kill is worth, when a wave
-//  is over. The app above turns gravity into a ship position, calls update()
-//  and draws what it finds; it holds no rules. So every rule is checked on a
-//  laptop with `pio test -e native -f test_divers`.
+//  This class decides where the formation sits, when an alien breaks out of
+//  it, how a dive curves, what a kill is worth and when a wave ends. The app
+//  turns gravity into a ship position, calls update() and draws the state.
+//  Put every rule here, so `pio test -e native -f test_divers` checks it.
 //
 //  Coordinates are the panel's at rotation 0: 135 across, 240 down, y growing
-//  downwards, and an alien or a ship is placed by its CENTRE. A heading is in
-//  degrees with 0 towards +x and 90 straight down, so the sign of a turn reads
-//  the same as the sign of the angle.
+//  downwards. The x and y of an alien or a ship are its CENTRE. A heading is in
+//  degrees with 0 towards +x and 90 straight down, so a positive turn is
+//  clockwise on screen.
 //
-//  Three things make this Galaxian rather than Space Invaders, and none of them
-//  is negotiable in the tuning:
+//  Keep these three rules when tuning:
 //
-//    * Aliens in formation never shoot. Only the ones diving at you do.
-//    * A dive is STEERED, not scripted: the diver turns towards the ship at a
-//      limited rate and weaves. One path generator covers every dive, and what
-//      it looks like is three constants rather than a table of waypoints.
-//    * One volley is in the air at a time. With automatic fire that is the
-//      whole of the difficulty, which is why the reload is short and the ramp
-//      is spent on the aliens instead. A width power-up buys more pellets in
-//      the volley, never a second volley.
+//    * Only diving aliens shoot.
+//    * A dive is STEERED. The diver turns towards the ship at a limited rate
+//      and weaves. One path generator covers every dive, shaped by
+//      kTurnRateDps, kWeaveAmpDeg and kWeaveHz.
+//    * One volley is in the air at a time. With automatic fire this rule sets
+//      the difficulty, so keep the reload short and put the wave ramp on the
+//      aliens. A width power-up adds pellets to the volley, never a second
+//      volley.
 // -----------------------------------------------------------------------------
 #include "mathx/Vec3.h"
 
@@ -37,19 +35,19 @@ public:
     // -- the field, shared with whatever draws it ----------------------------
     static constexpr int kFieldW = 135;
     static constexpr int kFieldH = 240;
-    /// Score, wave and lives. The game draws its own, so the app runs
-    /// fullscreen and nothing below this line is covered by the framework.
+    /// Height in px of the strip that holds score, wave and lives. The game
+    /// draws this strip itself and hides the framework chrome during play.
     static constexpr int kHudH = 10;
 
     // -- the formation -------------------------------------------------------
     static constexpr int kCols = 10;
     static constexpr int kRows = 6;
-    /// The array every shape is built into. The fullest shape is the wedge at
-    /// 36; the slack is room for a shape somebody adds later.
+    /// Size of the array every shape is built into. The fullest shape, WEDGE,
+    /// holds 36, so a new shape may hold up to 40.
     static constexpr int kMaxAliens = 40;
 
-    /// One layout, written as a picture so the shape is visible in the file
-    /// that defines it. F flagship, R red, P purple, B blue, '.' empty.
+    /// One formation layout, drawn as a picture of its rows. F is a flagship,
+    /// R red, P purple, B blue and '.' an empty slot.
     struct Shape {
         const char* name;
         const char* row[kRows];
@@ -95,12 +93,12 @@ public:
                     "...BBBB..."}},
     };
 
-    /// The shape a wave is flown in. Six waves to a cycle, with the ramp
-    /// climbing underneath it, so the same picture is never the same fight.
+    /// The shape a wave is flown in. The shapes repeat every six waves while
+    /// the difficulty ramp keeps climbing.
     static const Shape& shapeFor(int wave);
 
-    /// How many aliens a shape holds. Used by the assertions below and by a
-    /// test that the array can hold the fullest one.
+    /// How many aliens a shape holds. The static_asserts at the end of this
+    /// file and a test use it to check that the array fits the fullest shape.
     static constexpr int shapeSize(const Shape& s) {
         int n = 0;
         for (int r = 0; r < kRows; ++r)
@@ -111,12 +109,14 @@ public:
 
     static constexpr float kColPitch = 12.0f;
     static constexpr float kRowPitch = 13.0f;
-    /// Ten columns of 12 leave 15 px over, so the block is inset 7.5 each side.
+    /// Ten columns of 12 px leave 15 px over, so the block is inset 7.5 px
+    /// each side.
     static constexpr float kFormLeft = 7.5f;
-    /// Centre of the top row, clear of the HUD by half an alien and a margin.
+    /// Centre y of the top row. It clears the HUD by half an alien plus a
+    /// margin.
     static constexpr float kFormTop = 30.0f;
-    /// How far the whole block slides each way. Only its RATE moves with the
-    /// wave: a wider sway would take the outer columns off the panel.
+    /// How far the whole block slides each way, in px. Only the sway RATE
+    /// rises with the wave. A wider sway takes the outer columns off the panel.
     static constexpr float kSwayPx = 6.0f;
 
     static constexpr float kAlienHalfW = 4.0f;
@@ -135,17 +135,18 @@ public:
     static constexpr float kShotHalfW     = 1.0f;
     static constexpr float kShotHalfH     = 3.0f;
 
-    /// Pellets in the widest volley, and so the size of the player's array.
+    /// Pellets in the widest volley. It also sizes the player's shot array.
     static constexpr int kMaxPlayerShots = 3;
 
-    /// ONE VOLLEY AT A TIME, whatever its width: the next one waits for every
-    /// pellet of the last to leave the panel or hit something. Width buys
-    /// coverage and rate buys rate, and neither quietly buys the other. Take
-    /// this rule out and the game stops being about choosing a moment.
+    /// Highest tier of each power-up.
+    ///
+    /// Whatever the width, ONE VOLLEY is in the air at a time. The next volley
+    /// waits until every pellet of the last one leaves the panel or hits
+    /// something. Width tiers add coverage and rate tiers add fire rate.
     static constexpr int kMaxTier = 3;
 
-    /// Tier 1 is the ship as it starts. Tier 3 is where a faster gun would
-    /// become a stream and aiming would stop mattering.
+    /// Tier 1 is the starting gun. Tier 3 is the fastest gun that still needs
+    /// aiming; a faster one fires a continuous stream.
     static constexpr float kRateCooldownSec[kMaxTier] = {0.10f, 0.05f, 0.02f};
     static constexpr float kRateShotSpeed[kMaxTier]   = {260.0f, 310.0f, 360.0f};
     /// Half the gap between the outer pellets of a volley, per tier.
@@ -153,41 +154,36 @@ public:
 
     // -- power-ups -------------------------------------------------------------
     static constexpr int   kMaxCapsules    = 3;
-    /// Slower than any alien bullet, so a capsule can be chased down.
+    /// Fall speed in px/s. It is slower than any alien bullet, so the player
+    /// can chase a capsule down.
     static constexpr float kCapsuleSpeed   = 45.0f;
     static constexpr float kCapsuleHalfW   = 3.5f;
     static constexpr float kCapsuleHalfH   = 3.5f;
-    /// How long a catch lasts. The clock restarts on each catch, and when it
-    /// runs out the kind drops straight back to tier 1: a weapon that fades
-    /// through a middle state is one nobody can time.
+    /// How long a caught power-up lasts, in seconds. Each catch restarts the
+    /// clock. When it runs out, that kind drops straight back to tier 1.
     ///
-    /// It runs only while the game is being played. Dying costs a life, and
-    /// charging the player for the two seconds of explosion as well would be
-    /// taking the same mistake twice.
+    /// The clock runs only in Phase::Playing.
     static constexpr float kPowerSec = 20.0f;
-    /// Chance that a kill drops one, by alien kind, in the order of AlienKind
-    /// below. A flagship is worth going after for more than the points.
+    /// Chance that a kill drops a capsule, by alien kind, in the order of
+    /// AlienKind below. A flagship drops one most often.
     ///
-    /// Measured, not chosen: over 24 simulated games these leave the ship
-    /// upgraded 47 % of the time, with both kinds at once only 9 % and a top
-    /// tier 15 %, and they do not change the wave a run reaches. Chasing a
-    /// capsule costs safety, which is what pays for the gun.
+    /// Over 24 simulated games these values leave the ship upgraded 47 % of
+    /// the time, with both kinds at once 9 % and a top tier 15 %. They do not
+    /// change the wave a run reaches.
     static constexpr float kDropChance[4] = {0.04f, 0.05f, 0.06f, 0.15f};
 
     // -- a dive --------------------------------------------------------------
-    /// How fast a diver may turn. Sets the size of the loop it makes coming out
-    /// of the formation: slower is a wider arc.
+    /// Maximum turn rate of a diver, in deg/s. It sets the size of the loop out
+    /// of the formation; a lower rate makes a wider arc.
     static constexpr float kTurnRateDps = 200.0f;
-    /// The weave on top of that steering, which is what stops a dive being a
-    /// straight line to the ship and the game being a test of holding still.
+    /// The weave added to the steered heading, as amplitude in degrees and
+    /// frequency in Hz.
     static constexpr float kWeaveAmpDeg = 22.0f;
     static constexpr float kWeaveHz     = 1.1f;
-    /// A diver aims at the deck rather than at the ship, so it arrives where
-    /// the ship is going rather than where it was.
+    /// A diver steers towards this y, below the ship, at the ship's current x.
     static constexpr float kDiveAimY = kShipY + 24.0f;
-    /// Where it stops steering and commits to the line it is on. A diver that
-    /// hunts all the way down cannot be dodged, only outrun, and the game
-    /// becomes a race rather than a reading of the path.
+    /// Below this y a diver stops steering and holds its heading. A diver that
+    /// steers all the way down cannot be dodged.
     static constexpr float kCommitY = 150.0f;
     /// How far below the panel a diver must get before it comes round again.
     static constexpr float kExitY = kFieldH + 12.0f;
@@ -195,7 +191,8 @@ public:
     static constexpr float kEntryY   = -10.0f;
     static constexpr float kRejoinPx = 2.5f;
 
-    /// A flagship takes two escorts, one either side, held in its frame.
+    /// A flagship takes two escorts, one either side. These are their offsets
+    /// in the flagship's frame, in px.
     static constexpr float kEscortOffX = 11.0f;
     static constexpr float kEscortOffY = 7.0f;
     /// One dive in four is the flagship's, when one is there to send.
@@ -207,42 +204,36 @@ public:
     static constexpr float kDyingSec     = 1.2f;
     static constexpr float kWaveClearSec = 1.0f;
 
-    /// A frame that took longer than this is a hiccup, not slow motion.
-    /// Clamped so nothing can move through the ship between two steps.
+    /// Longest step update() takes, in seconds. A longer frame is clamped to
+    /// this, so nothing can move through the ship between two steps.
     static constexpr float kMaxStepSec = 0.05f;
 
     // -- tilt ----------------------------------------------------------------
     /// How far the ship travels either side of centre.
     static constexpr float kTravelPx = kFieldW * 0.5f - kShipMargin;
 
-    /// The wrist angle that reaches the end of that travel. Twelve rather
-    /// than the eighteen a straight line needed: the curve below spends the
-    /// outer part of the range fast, so the full width arrives sooner without
-    /// costing the fine control at the centre.
+    /// The wrist angle, in degrees, that reaches the end of that travel.
     static constexpr float kFullTiltDeg = 12.0f;
 
-    /// Dead zone about the captured zero, so a still hand gives a still ship.
-    /// Subtracted rather than clipped, so the ship eases out of it instead of
-    /// jumping a dead zone's worth the moment it is crossed.
+    /// Dead zone in degrees about the captured zero, so a still hand gives a
+    /// still ship. shipXForTilt() subtracts it from the angle, so the ship
+    /// eases out of the dead zone without a jump.
     static constexpr float kDeadbandDeg = 0.6f;
 
-    /// How much of the response is a straight line; the rest is cubic.
+    /// How much of the response is a straight line; the rest is cubic. This
+    /// is the expo curve of an RC transmitter, with fine control at the centre.
     ///
-    /// The expo curve of an RC transmitter, and for the same reason: a stick
-    /// -- or a wrist -- is steadiest near its middle and least steady at the
-    /// ends, so the middle should be where the fine control is. At 0.4 the
-    /// centre answers at about 2.2 px per degree against the 5.4 a straight
-    /// line to the same 12 degrees would need, and the last few degrees make
-    /// up the difference. Aiming happens at the centre, dodging at the ends.
-    ///
-    /// 1.0 is a straight line, 0.0 is pure cubic and too vague to aim with.
+    /// At 0.4 the centre moves about 2.2 px per degree, against 5.4 for a
+    /// straight line to the same 12 degrees. The last few degrees make up the
+    /// difference. 1.0 is a straight line; 0.0 is pure cubic and too vague to
+    /// aim with.
     static constexpr float kExpoLinear = 0.4f;
 
     // -- explosions ------------------------------------------------------------
     static constexpr int   kMaxBlasts = 6;
     static constexpr float kBlastSec  = 0.35f;
 
-    // -- the layout is arithmetic, so it is checked where it is written -------
+    // -- layout checks -------------------------------------------------------
     static_assert(kFormLeft + kCols * kColPitch <= kFieldW,
                   "the formation is wider than the panel");
     static_assert(kFormLeft - kSwayPx >= 0.0f,
@@ -284,8 +275,8 @@ public:
         AlienState state  = AlienState::Dead;
         uint8_t    row = 0, col = 0;
         /// Index of the flagship this one is escorting, or -1. An escort holds
-        /// station in the leader's frame and is cut loose when it dies, which
-        /// is how the group scatters.
+        /// station in the leader's frame. When the leader dies, its escorts are
+        /// cut loose and the group scatters.
         int8_t     leader = -1;
         float      offX   = 0.0f;
     };
@@ -310,8 +301,8 @@ public:
         bool      alive = false;
     };
 
-    /// Everything that gets harder. Linear in the wave and capped, so the game
-    /// stops climbing rather than becoming impossible.
+    /// Every value that changes with the wave. Each is linear in the wave and
+    /// capped, so the difficulty stops rising at the caps.
     struct WaveSpec {
         float diveSpeed;         ///< px/s
         int   maxDivers;         ///< flying at once, escorts included
@@ -323,54 +314,48 @@ public:
 
     static WaveSpec waveSpec(int wave);
 
-    /// What an alien is worth. A flagship is worth more the more of its escorts
-    /// are still flying when it dies, which is the arcade's one bonus.
+    /// What an alien is worth. A diving flagship scores more for each of its
+    /// escorts still flying when it dies.
     static int scoreFor(AlienKind kind, bool diving, int escortsAlive);
 
     /// The lateral inclination of the device, in degrees, positive when the
     /// right-hand edge drops.
     ///
     /// At rotation 0 the StickS3 reads (0, 0, +1) on its back and the wrist
-    /// turns about Y, so the whole of the answer is in the normalised X
-    /// component, negated: body +X points screen LEFT at this rotation.
-    /// Taking it from that one component means the reading does not care how
-    /// far the panel is pitched towards the player: the game plays the same
-    /// flat on a desk and held up.
+    /// turns about Y. The angle comes from the normalised X component alone,
+    /// negated because body +X points screen LEFT at this rotation.
+    ///
+    /// Using only that component makes the reading independent of how far the
+    /// panel is pitched towards the player. The game plays the same flat on a
+    /// desk and held up.
     static float lateralDeg(const Vec3& accel);
 
     // -- fusing the two sensors ----------------------------------------------
-    //  An accelerometer cannot tell gravity from the hand's own acceleration,
-    //  so a wrist snapped sideways to dodge reads partly as TILT, briefly the
-    //  wrong way, since the push leads the turn. Filtering that out with a
-    //  slow enough low-pass costs the lag that same dodge needed. The gyro has
-    //  the opposite faults: it sees rotation cleanly and at once and is blind
-    //  to linear acceleration, but its small zero error integrates into drift.
-    //
-    //  So integrate the gyro for the short term and let the accelerometer pull
-    //  the answer back slowly. Each covers the other's fault.
+    //  The tilt angle comes from a complementary filter. It integrates the gyro
+    //  rate for the short term, and the accelerometer angle pulls the result
+    //  back slowly to cancel gyro drift. The accelerometer alone reads a quick
+    //  sideways wrist movement partly as TILT, briefly in the wrong direction.
 
-    /// How hard the accelerometer pulls. Long, because it is only there to
-    /// stop the drift: at half a second a gyro zero error of a degree a second
-    /// settles at half a degree of offset, which is inside the dead zone.
+    /// Time constant, in seconds, of the accelerometer's pull. At 0.5 s a gyro
+    /// zero error of 1 deg/s settles at a 0.5 deg offset, inside kDeadbandDeg.
     static constexpr float kFuseTauSec = 0.5f;
 
     /// Which way a positive gyro reading turns the angle.
     ///
-    /// Derived, not measured: lateralDeg() is -asin(a.x), and a body turned by
-    /// +t about +Y sees gravity move to a.x = -sin t, so the angle is +t and
-    /// its rate is +gyro.y. That holds for any right-handed body frame, which
-    /// is what the two sensors share.
+    /// This sign is derived on paper and was never measured on the device.
+    /// lateralDeg() is -asin(a.x), and a body turned by +t about +Y sees
+    /// gravity move to a.x = -sin t. So the angle is +t and its rate is
+    /// +gyro.y. This holds for any right-handed body frame, and the two sensors
+    /// share one.
     ///
-    /// If a quick flick feels like it kicks back before it moves, this is the
-    /// wrong way round: flip it.
+    /// If a quick flick kicks back before it moves, the sign is wrong. Set it
+    /// to -1.
     static constexpr float kGyroSign = 1.0f;
 
     /// One step of the filter. `gyroDps` is the rate about body Y.
     ///
-    /// A `dt` of zero or longer than half a second is a gap rather than an
-    /// interval - the sensor was off, or another app had it - and integrating
-    /// it would swing the angle by however long it was away, so the
-    /// accelerometer's word is taken whole.
+    /// A `dt` of zero or less, or over 0.5 s, is a gap: the sensor was off, or
+    /// another app held it. The step then returns `accelDeg` unchanged.
     static float fuseTilt(float prevDeg, float accelDeg, float gyroDps, float dt);
 
     /// Where the ship sits for a wrist angle, given the zero last captured.
@@ -380,8 +365,8 @@ public:
     /// Starts a new game at wave 1. The seed picks the order of the dives.
     void reset(uint32_t seed);
 
-    /// Advances by `dt` seconds with the ship centred on `shipX`. Pausing is
-    /// not calling this.
+    /// Advances by `dt` seconds with the ship centred on `shipX`. To pause,
+    /// stop calling it.
     void update(float dt, float shipX);
 
     Phase phase() const { return _phase; }
@@ -433,7 +418,7 @@ private:
     void  addBlast(float x, float y);
     void  collide();
 
-    /// Where alien `i`'s slot is right now, sway included.
+    /// Where alien `a`'s slot is now, sway included.
     float slotX(const Alien& a) const;
     float slotY(const Alien& a) const;
 
@@ -465,7 +450,7 @@ private:
     uint32_t _rng = 1u;
 };
 
-// -- and the shapes, which cannot be checked inside the class that holds them -
+// -- shape checks; they need the complete class -------------------------------
 static_assert(Divers::shapeSize(Divers::kShapes[0]) <= Divers::kMaxAliens &&
                   Divers::shapeSize(Divers::kShapes[1]) <= Divers::kMaxAliens &&
                   Divers::shapeSize(Divers::kShapes[2]) <= Divers::kMaxAliens &&

@@ -1,11 +1,10 @@
 // -----------------------------------------------------------------------------
 //  Host tests for the rotation gauge.  pio test -e native
 //
-//  The device is simulated rather than mocked: a synthetic turn rotates a
-//  gravity vector by Rodrigues' formula while feeding the matching angular rate
-//  to the gauge. Every test then has two independent answers to one question,
-//  what the gyro integrated and where gravity ended up, which is the same
-//  cross-check the app puts on screen.
+//  A synthetic turn rotates a gravity vector by Rodrigues' formula and feeds
+//  the matching angular rate to the gauge. Each test can then compare the
+//  integrated gyro angle with how far gravity moved. The app shows the same
+//  cross-check on screen.
 // -----------------------------------------------------------------------------
 #include <unity.h>
 
@@ -32,8 +31,7 @@ Vec3 spin(RotationGauge& gauge, Vec3 g, int axis, float rateDps, float seconds,
         gyro[axis] = rateDps;
         gauge.update(g, gyro + biasDps, kDt);
         // The body turns one way, so gravity sweeps through the body frame the
-        // other way. Getting this sign backwards is the mistake the cross-check
-        // exists to catch.
+        // other way.
         g = rotateAround(g, axisVec, -toRad(rateDps) * kDt);
     }
     return g;
@@ -61,11 +59,11 @@ void test_calibration_recovers_a_constant_bias() {
     TEST_ASSERT_FLOAT_WITHIN(0.001f, 0.0f, out.sigmaDps);  // no spread at all
 }
 
-/// Sigma is what the drift bound is built from, so it has to be the spread of
-/// the samples and not the magnitude of the mean.
+/// The drift bound is built from sigma. Sigma is the spread of the samples
+/// about their mean.
 void test_calibration_measures_the_spread_not_the_offset() {
     GyroCal cal;
-    // Mean 5.0, alternating +/-0.5 about it: sigma is 0.5, not 5.
+    // The samples alternate 0.5 above and below a mean of 5.0, so sigma is 0.5.
     for (int i = 0; i < GyroCal::kNeeded; ++i) {
         cal.add(Vec3{5.0f + ((i % 2) ? 0.5f : -0.5f), 0.0f, 0.0f});
     }
@@ -80,7 +78,7 @@ void test_calibration_reports_the_worst_axis() {
         const float wobble = (i % 2) ? 1.0f : -1.0f;
         cal.add(Vec3{0.1f * wobble, 2.0f * wobble, 0.5f * wobble});
     }
-    // Worst axis spread is 2.0; the bound must hold whichever axis is used.
+    // Y has the widest spread at 2.0, and sigmaDps reports that worst axis.
     TEST_ASSERT_FLOAT_WITHIN(0.02f, 2.0f, cal.result().sigmaDps);
 }
 
@@ -139,24 +137,24 @@ void test_peak_holds_the_furthest_point_not_the_last() {
 }
 
 // -----------------------------------------------------------------------------
-//  Drift, and the thing that stops it
+//  Drift
 // -----------------------------------------------------------------------------
 
-/// The whole argument for the zero-rate update: an uncorrected bias must not
-/// accumulate while the device is merely being held.
+/// The zero-rate update keeps an uncorrected bias from accumulating while the
+/// device is held still.
 void test_holding_still_does_not_accumulate_bias() {
     RotationGauge gauge;
     gauge.setAxis(RotAxis::Z);
     gauge.zero(Vec3{0, 0, 1});
 
-    // Half a degree per second of bias, held for a full minute.
+    // The gyro has 0.5 deg/s of bias, and the device is held for 60 s.
     hold(gauge, Vec3{0, 0, 1}, 60.0f, Vec3{0.0f, 0.0f, 0.5f});
 
     TEST_ASSERT_FLOAT_WITHIN(0.001f, 0.0f, gauge.sweptDeg());
     TEST_ASSERT_FLOAT_WITHIN(0.001f, 0.0f, gauge.movingSec());
 }
 
-/// Without the gate, that same minute would have been 30 degrees of nothing.
+/// Ungated, the same minute of bias integrates to 30 degrees.
 void test_the_same_bias_would_have_been_thirty_degrees_ungated() {
     const float ungated = 0.5f /* deg/s */ * 60.0f /* s */;
     TEST_ASSERT_FLOAT_WITHIN(0.01f, 30.0f, ungated);
@@ -172,12 +170,13 @@ void test_a_measured_bias_is_removed_from_the_answer() {
     gauge.setAxis(RotAxis::Z);
     gauge.zero(Vec3{0, 0, 1});
 
-    // A real 90 deg/s turn reported by a sensor that also has 5 deg/s of bias.
+    // The sensor reports a real 90 deg/s turn plus 5 deg/s of bias.
     spin(gauge, Vec3{0, 0, 1}, 2, 90.0f, 1.0f, Vec3{0.0f, 0.0f, 5.0f});
     TEST_ASSERT_FLOAT_WITHIN(0.5f, 90.0f, gauge.sweptDeg());
 }
 
-/// Drift is charged against time spent moving, not against wall time.
+/// The drift bound grows with time spent moving and stays flat while the
+/// device is still.
 void test_the_drift_bound_grows_only_while_moving() {
     GyroCalibration cal;
     cal.sigmaDps = 0.1f;
@@ -192,7 +191,7 @@ void test_the_drift_bound_grows_only_while_moving() {
     TEST_ASSERT_FLOAT_WITHIN(0.001f, 0.0f, gauge.driftBoundDeg());
 
     spin(gauge, Vec3{0, 0, 1}, 2, 90.0f, 2.0f);
-    // Two seconds of motion at 0.1 deg/s of uncertainty.
+    // Two seconds of motion at 0.1 deg/s of uncertainty give a 0.2 degree bound.
     TEST_ASSERT_FLOAT_WITHIN(0.02f, 0.2f, gauge.driftBoundDeg());
 }
 
@@ -210,8 +209,7 @@ void test_auto_locks_onto_the_axis_the_motion_is_about() {
     TEST_ASSERT_FLOAT_WITHIN(1.0f, 60.0f, gauge.sweptDeg());
 }
 
-/// A wobble part-way through a turn must not switch axes and silently restart
-/// the measurement on a different one.
+/// A wobble part-way through a turn leaves the locked axis in place.
 void test_auto_keeps_its_axis_once_it_has_one() {
     RotationGauge gauge;
     gauge.setAxis(RotAxis::Auto);
@@ -240,8 +238,8 @@ void test_zeroing_releases_the_locked_axis() {
 //  The cross-check
 // -----------------------------------------------------------------------------
 
-/// Two independent routes to the same angle: what the gyro integrated, and how
-/// far gravity moved through the body frame. They must agree.
+/// The integrated gyro angle and the angle gravity moved through the body frame
+/// must agree.
 void test_gravity_confirms_a_horizontal_axis_turn() {
     RotationGauge gauge;
     gauge.setAxis(RotAxis::Y);
@@ -254,8 +252,8 @@ void test_gravity_confirms_a_horizontal_axis_turn() {
     TEST_ASSERT_FLOAT_WITHIN(1.0f, 90.0f, gauge.gravityDeg(g));
 }
 
-/// The case the whole app exists for. Flat on a bench, spun about the vertical:
-/// the gyro reads the turn and gravity has not moved a hair.
+/// The device lies flat on a bench and spins about the vertical. The gyro reads
+/// the turn, and gravity stays fixed in the body frame.
 void test_gravity_is_blind_to_rotation_about_the_vertical() {
     RotationGauge gauge;
     gauge.setAxis(RotAxis::Z);
@@ -265,7 +263,7 @@ void test_gravity_is_blind_to_rotation_about_the_vertical() {
 
     TEST_ASSERT_FLOAT_WITHIN(1.0f, 180.0f, gauge.sweptDeg());
     TEST_ASSERT_FLOAT_WITHIN(0.1f, 0.0f, gauge.gravityDeg(g));
-    // ...so the check must be withheld rather than reported as a disagreement.
+    // The gauge withholds the check and reports no disagreement.
     TEST_ASSERT_FALSE(gauge.gravityCanSee(g));
 }
 
@@ -277,14 +275,15 @@ void test_the_check_is_withheld_for_the_vertical_mode_outright() {
 }
 
 // -----------------------------------------------------------------------------
-//  Robustness
+//  Edge cases
 // -----------------------------------------------------------------------------
 void test_a_dropped_sample_stream_is_ignored_rather_than_integrated() {
     RotationGauge gauge;
     gauge.setAxis(RotAxis::Z);
     gauge.zero(Vec3{0, 0, 1});
 
-    // A two-second gap at 90 deg/s would be 180 degrees of invention.
+    // Integrating this 2 s gap at 90 deg/s would add 180 degrees the device
+    // never turned.
     gauge.update(Vec3{0, 0, 1}, Vec3{0, 0, 90.0f}, 2.0f);
     TEST_ASSERT_FLOAT_WITHIN(0.001f, 0.0f, gauge.sweptDeg());
 
@@ -297,8 +296,8 @@ void test_vertical_mode_is_signed_like_the_rf_apps() {
     gauge.setAxis(RotAxis::Vertical);
     gauge.zero(Vec3{0, 0, 1});
 
-    // Lying flat, up is +Z. yawRateFrom negates, so a positive body rate about
-    // Z is a counterclockwise turn and must read negative.
+    // With the device flat, up is +Z. yawRateFrom negates the rate, so a
+    // positive body rate about Z, a counterclockwise turn, reads negative.
     for (int i = 0; i < 100; ++i) {
         gauge.update(Vec3{0, 0, 1}, Vec3{0, 0, 90.0f}, kDt);
     }

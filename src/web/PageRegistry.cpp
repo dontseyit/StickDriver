@@ -34,9 +34,8 @@ int PageRegistry::navFor(const char* path, const PageInfo** out, int max) const 
     for (size_t i = 0; i < _count && n < max; ++i) {
         const PageInfo* p = _pages[i];
         if (!p->nav) continue;
-        // A page does not link to itself. Compared by path rather than by
-        // pointer so that a POST sharing a path with its GET - /add posting
-        // back to / - does not put the page it returns to in its own footer.
+        // Skip pages at the caller's path. Matching by path also skips the GET
+        // page when the caller is a POST to the same path.
         if (path && std::strcmp(p->path, path) == 0) continue;
         out[n++] = p;
     }

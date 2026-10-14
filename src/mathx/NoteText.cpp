@@ -10,29 +10,26 @@ namespace {
 
 bool isBlank(char c) { return c == ' ' || c == '\t' || c == '\n' || c == '\r'; }
 
-/// How many bytes the UTF-8 sequence starting at `lead` claims to occupy. Only
-/// the claim: a truncated or malformed sequence is the caller's problem, and
-/// the caller treats one byte as the floor so a bad lead cannot stall the walk.
+/// Returns the sequence length in bytes that UTF-8 lead byte `lead` claims.
+/// The caller handles truncated or malformed sequences and always advances at
+/// least one byte, so a bad lead cannot stall the walk.
 int utf8Len(unsigned char lead) {
     if (lead < 0x80) return 1;
     if ((lead & 0xE0) == 0xC0) return 2;
     if ((lead & 0xF0) == 0xE0) return 3;
     if ((lead & 0xF8) == 0xF0) return 4;
-    return 1;  // a stray continuation byte, standing alone
+    return 1;  // a stray continuation byte
 }
 
-/// The codepoint a sequence of `n` bytes at `p` encodes, or 0 for one this must
-/// not accept.
+/// Returns the codepoint that `n` bytes at `p` encode, or 0 for a sequence it
+/// rejects. `formed` tells the caller how far to step past a rejected one.
 ///
-/// `formed` separates the two ways that happens, and the caller needs them
-/// apart to know how far to step:
+///   Broken (`formed` false). A promised continuation byte is not one, so only
+///   the lead byte belongs to the sequence.
 ///
-///   structurally broken - a promised continuation byte that is not one. The
-///   claim is already false, so only the lead byte belongs to it.
-///
-///   overlong - every byte in place, encoding a character that already has a
-///   shorter spelling. The sequence IS n bytes and all of them go; accepting
-///   two spellings of one character is how a filter gets walked past.
+///   Overlong (`formed` true). Every byte is in place, but the character has a
+///   shorter encoding. The sequence IS n bytes and all of them are consumed.
+///   Accepting two spellings of one character lets it bypass a filter.
 uint32_t utf8Decode(const char* p, int n, bool& formed) {
     formed = true;
     const unsigned char c0 = static_cast<unsigned char>(p[0]);
@@ -48,8 +45,8 @@ uint32_t utf8Decode(const char* p, int n, bool& formed) {
     return (cp >= kFloor[n]) ? cp : 0;
 }
 
-/// Whether the panel font has a drawing of this. The list is generated from the
-/// same table that builds the font; see mathx/NoteChars.h.
+/// Returns true when the panel font has a glyph for non-ASCII `cp`. The list
+/// comes from the table that builds the font (see mathx/NoteChars.h).
 bool drawable(uint32_t cp) {
     for (int i = 0; i < kNoteExtraCount; ++i) {
         if (kNoteExtraCp[i] == cp) return true;
@@ -58,15 +55,15 @@ bool drawable(uint32_t cp) {
     return false;
 }
 
-/// The escape for `c`, or nullptr when it can go through as itself.
+/// Returns the entity for `c`, or nullptr when `c` needs no escape.
 const char* entityFor(char c) {
     switch (c) {
         case '&':  return "&amp;";
         case '<':  return "&lt;";
         case '>':  return "&gt;";
         case '"':  return "&quot;";
-        // Numeric rather than &apos;, which HTML 4 never defined: a note read by
-        // something older than HTML5 would show the entity as written.
+        // Use the numeric form. HTML 4 does not define &apos;, so a reader
+        // older than HTML5 would show it as literal text.
         case '\'': return "&#39;";
         default:   return nullptr;
     }
@@ -83,9 +80,8 @@ size_t noteSanitise(char* text, size_t len) {
         const unsigned char c = static_cast<unsigned char>(text[r]);
 
         if (c == '\r') {
-            // CR, or the CR of a CRLF. Either way one newline comes out, and
-            // the LF that may follow is stepped over here rather than read as
-            // itself and doubled.
+            // A CR or a CRLF becomes one LF. Skip the LF of a CRLF here, or it
+            // becomes a second newline.
             text[w++] = '\n';
             ++r;
             if (r < len && text[r] == '\n') ++r;
@@ -96,7 +92,7 @@ size_t noteSanitise(char* text, size_t len) {
         if (c < 0x20 || c == 0x7F) { ++r; continue; }   // other controls
         if (c < 0x80) { text[w++] = static_cast<char>(c); ++r; continue; }
 
-        // What the lead byte claims, clamped to what is actually there.
+        // The length the lead byte claims, clamped to the bytes remaining.
         size_t step = static_cast<size_t>(utf8Len(c));
         if (step > len - r) step = len - r;
 
@@ -105,26 +101,25 @@ size_t noteSanitise(char* text, size_t len) {
             (step > 1) ? utf8Decode(text + r, static_cast<int>(step), formed) : 0;
 
         if (cp && drawable(cp)) {
-            // Kept as typed, so the phone and the panel show the same word.
+            // Keep the bytes as typed, so the phone and the panel show the same
+            // word.
             for (size_t i = 0; i < step; ++i) text[w++] = text[r + i];
             r += step;
             continue;
         }
 
-        // One placeholder for the whole SEQUENCE, not one per byte: a
-        // three-byte glyph is a single character somebody typed.
+        // Write one placeholder for the whole SEQUENCE. A three-byte glyph is
+        // one typed character.
         //
-        // But only for a sequence that WAS one. A lead byte followed by
-        // something that is not a continuation consumes one byte, not the two
-        // it promised: swallowing the next character on a claim already shown
-        // false loses a letter that was never part of it.
+        // A broken sequence consumes only its lead byte. Consuming the bytes it
+        // promised would drop the next character, which was never part of it.
         text[w++] = kNoteUnprintable;
         r += formed ? step : 1;
     }
 
-    // Trailing spaces on each line, then trailing blank lines. A second pass,
-    // because the first cannot know a space is trailing until it sees what
-    // follows.
+    // This second pass removes trailing spaces on each line, then trailing
+    // blank lines. The first pass cannot tell that a space is trailing until it
+    // reads what follows.
     size_t out = 0;
     for (size_t i = 0; i < w; ++i) {
         if (text[i] == '\n') {
@@ -134,8 +129,7 @@ size_t noteSanitise(char* text, size_t len) {
     }
     while (out > 0 && isBlank(text[out - 1])) --out;
 
-    // And leading blank lines, which a textarea contributes by itself and which
-    // cost a quarter of the panel to display.
+    // Remove leading blank lines too.
     size_t lead = 0;
     while (lead < out && isBlank(text[lead])) ++lead;
     if (lead) {
@@ -161,8 +155,7 @@ void noteTitle(const char* body, char* out, size_t cap) {
     out[0] = '\0';
     if (!body) { std::strncpy(out, "(blank)", cap - 1); out[cap - 1] = '\0'; return; }
 
-    // Past any blank lines: a note that opens with a newline still has a first
-    // line, it is just further down.
+    // Skip leading blank lines. The title is the first non-blank line.
     const char* p = body;
     while (*p && isBlank(*p)) ++p;
     if (!*p) { std::strncpy(out, "(blank)", cap - 1); out[cap - 1] = '\0'; return; }
@@ -176,29 +169,28 @@ void noteTitle(const char* body, char* out, size_t cap) {
     if (want > kNoteTitleLen) want = kNoteTitleLen;
     if (want > cap - 1) want = cap - 1;
 
-    // Room for the ellipsis comes out of the budget BEFORE the boundary check.
-    // Writing it over the last three bytes afterwards picks three bytes by
-    // arithmetic rather than by where the characters are, landing mid-sequence
-    // half the time and leaving an orphaned lead byte before it.
+    // Reserve room for the ellipsis BEFORE the boundary check. Overwriting the
+    // last three bytes afterwards can split a UTF-8 sequence and leave an
+    // orphaned lead byte.
     size_t take = want;
     if (cut && take >= 4) take -= 3;
 
-    // Never mid-character: a title cut between the two bytes of a g-breve is a
-    // broken glyph, and the byte that survives is not a letter.
+    // Step back to a character boundary. A cut between the two bytes of a
+    // g-breve leaves a byte that is not a letter.
     while (take > 0 && (static_cast<unsigned char>(p[take]) & 0xC0) == 0x80) --take;
 
     std::memcpy(out, p, take);
     out[take] = '\0';
 
-    // `cut` means only that the TITLE was cut. A note with a second line is a
-    // different fact, carried by the row's preview.
+    // `cut` means only that the TITLE was cut. The row's preview shows whether
+    // the note has more lines.
     if (cut && take > 0 && take + 3 <= cap - 1) std::memcpy(out + take, "...", 4);
 }
 
 // -----------------------------------------------------------------------------
 namespace {
-/// Zero-padded so the names sort the way the ids do, and fixed width so the
-/// parse below can be a length check rather than a search.
+/// Names are zero-padded to this width, so they sort in id order. The fixed
+/// width lets noteIdFromName() parse by position.
 constexpr int kNameDigits = 8;
 }  // namespace
 
@@ -225,7 +217,7 @@ bool noteIdFromName(const char* name, uint32_t& id) {
         v = v * 10u + static_cast<uint32_t>(base[i] - '0');
     }
     if (std::strcmp(base + kNameDigits, ".txt") != 0) return false;
-    // Ids start at one, so a zero is a name that looks right and is not.
+    // Ids start at 1, so reject 00000000.txt.
     if (v == 0) return false;
 
     id = v;
@@ -253,8 +245,8 @@ size_t htmlEscape(const char* in, char* out, size_t cap, const char** stoppedAt)
     for (; *p; ++p) {
         const char*  e    = entityFor(*p);
         const size_t need = e ? std::strlen(e) : 1;
-        // Whole entities only. Half of one is not a shorter escape, it is a
-        // different and worse character sequence.
+        // Write whole entities only. A partial entity such as `&am` shows as
+        // wrong text.
         if (w + need + 1 > cap) break;
         if (e) {
             std::memcpy(out + w, e, need);

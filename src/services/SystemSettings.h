@@ -1,24 +1,16 @@
 #pragma once
 // -----------------------------------------------------------------------------
-//  SystemSettings - the preferences that belong to the device, not to a tool.
+//  SystemSettings stores the device-wide preferences that every app obeys.
 //
-//  Every app keeps its own settings under its own AppInfo::id, which is the
-//  right home for a value one tool owns and the wrong home for a decision every
-//  tool has to obey: a tool cannot be asked to look in another tool's
-//  namespace, and removing that other tool would take the setting with it. So
-//  the device has a namespace of its own, loaded once at boot before any app
-//  can ask for hardware.
+//  Each app keeps its own settings under its AppInfo::id. Device-wide
+//  preferences live in a separate namespace, so removing an app never removes
+//  them. ServiceHub loads them once at boot, before any app requests hardware.
 //
-//  Library Mode is the first of them: every sound off, in every tool. It is not
-//  enforced here. ServiceHub strikes Cap::Speaker from every request while it
-//  is on, beside the rule that already says the microphone wins over the
-//  speaker, so the amplifier is never powered rather than powered and told to
-//  keep quiet.
+//  Library Mode turns off every sound in every app. ServiceHub enforces it by
+//  removing Cap::Speaker from every request, so the amplifier stays unpowered.
 //
-//  Adding a preference is a field, a key, and a row on SYSTEM's SETTINGS page.
-//  Brightness and the dim delay are the other two: both belong to the device
-//  because the panel is one piece of hardware every tool draws on, and both were
-//  constants in the framework before anybody could reach them.
+//  To add a preference, add a field, a key and a row on SYSTEM's SETTINGS page.
+//  The panel settings live here because every app shares the panel.
 // -----------------------------------------------------------------------------
 #include <cstdint>
 
@@ -28,7 +20,7 @@ class SystemSettings {
 public:
     static SystemSettings& instance();
 
-    /// Loads every preference. Called once from ServiceHub::begin(), before the
+    /// Loads every preference. ServiceHub::begin() calls it once, before the
     /// first capability request.
     void begin();
 
@@ -38,14 +30,13 @@ public:
     void setLibraryMode(bool on);
 
     // -- the panel ------------------------------------------------------------
-    //  Four numbers, because one of them was never enough: how bright it runs,
-    //  how long it stays that way, how long before it goes dark, and how far it
-    //  drops in between. The dim level is a reduction OF the brightness rather
-    //  than a level of its own, so lowering the brightness lowers both.
+    //  Four numbers control the panel. They set the brightness, the idle time
+    //  before it dims, the idle time before it goes dark, and how far it dims.
+    //  The dim level is a percentage of the brightness, so lowering the
+    //  brightness lowers both.
 
-    /// The steps SCREEN cycles brightness through, lowest first. Perceived
-    /// brightness is not linear, but five even steps are what a person can aim
-    /// at with one button.
+    /// The brightness steps SCREEN cycles through with one button, lowest
+    /// first.
     static constexpr uint8_t kBrightSteps[] = {20, 40, 60, 80, 100};
     /// Idle seconds before the panel goes dark; kNeverSleep keeps it lit.
     static constexpr uint16_t kSleepSteps[] = {30, 60, 120, 900, 0xFFFF};
@@ -56,14 +47,13 @@ public:
 
     static constexpr uint16_t kNeverSleep = 0xFFFF;
 
-    /// Panel brightness, as the percentage SCREEN shows. Stored as a percentage
-    /// rather than the panel's own 0-255, so the number somebody chose is the
-    /// number that comes back.
+    /// Panel brightness as the percentage SCREEN shows. It is stored as a
+    /// percentage, so the chosen value reads back unchanged.
     uint8_t brightnessPct() const { return _brightnessPct; }
-    /// Rounded to the nearest step: a panel at zero reads as a dead device
-    /// rather than as a setting.
+    /// Rounds to the nearest step. The lowest step is above zero, because a
+    /// dark panel looks like a dead device.
     void setBrightnessPct(uint8_t pct);
-    /// The same brightness as M5.Display.setBrightness() wants it.
+    /// The same brightness on the 0-255 scale M5.Display.setBrightness() takes.
     uint8_t brightness() const;
 
     /// Seconds without a press or a pick-up before the panel dims. An app may
@@ -71,8 +61,8 @@ public:
     uint16_t dimAfterSec() const { return _dimAfterSec; }
     void setDimAfterSec(uint16_t sec);
 
-    /// Seconds before it goes dark altogether. A sleep no later than the dim
-    /// leaves the dim no time to happen, and the panel goes straight to dark.
+    /// Seconds before the panel goes dark. If this is not later than the dim
+    /// delay, the panel skips the dim and goes straight to dark.
     uint16_t sleepAfterSec() const { return _sleepAfterSec; }
     void setSleepAfterSec(uint16_t sec);
 
@@ -80,19 +70,15 @@ public:
     /// panel drops to a fifth of whatever it was running at.
     uint8_t dimByPct() const { return _dimByPct; }
     void setDimByPct(uint8_t pct);
-    /// The brightness a dimmed panel runs at. Never zero: zero is dark, and a
-    /// dim that reached it would be a sleep.
+    /// The brightness a dimmed panel runs at, at least 1. Zero would turn the
+    /// panel dark.
     uint8_t dimBrightness() const;
 
 private:
     SystemSettings() = default;
 
     bool     _libraryMode  = false;
-    /// 110 of 255 was the constant in main() before this was reachable, and 40%
-    /// is 102 - the nearest step, and indistinguishable from it.
     uint8_t  _brightnessPct = 40;
-    /// 30 s, 2 min and a drop to a fifth are the nearest steps to the 45 s, 180 s
-    /// and brightness 12 the framework used before any of this was reachable.
     uint16_t _dimAfterSec   = 30;
     uint16_t _sleepAfterSec = 120;
     uint8_t  _dimByPct      = 80;

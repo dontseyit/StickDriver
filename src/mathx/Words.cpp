@@ -36,9 +36,8 @@ void sayAge(uint32_t ms, char* out, size_t n) {
 // -----------------------------------------------------------------------------
 namespace {
 
-/// Q, X and Y are left out: alternated with a vowel they give syllables nobody
-/// reads aloud the same way twice, which is the one thing a spoken label has to
-/// get right. The five vowels are all usable.
+/// Q, X and Y are left out. Next to a vowel they give syllables that people
+/// read aloud in different ways.
 constexpr char kCons[] = "BCDFGHJKLMNPRSTVWZ";
 constexpr char kVows[] = "AEIOU";
 constexpr int  kConsN  = static_cast<int>(sizeof(kCons)) - 1;
@@ -48,7 +47,7 @@ constexpr int  kVowsN  = static_cast<int>(sizeof(kVows)) - 1;
 
 void sayCode(uint32_t seed, char* out) {
     if (!out) return;
-    // A byte per letter, so the whole seed is used rather than its low bits.
+    // Each letter takes one byte of the seed, so all 32 bits count.
     out[0] = kCons[(seed >> 0) % kConsN];
     out[1] = kVows[(seed >> 8) % kVowsN];
     out[2] = kCons[(seed >> 16) % kConsN];

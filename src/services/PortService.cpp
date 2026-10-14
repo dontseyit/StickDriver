@@ -13,16 +13,13 @@ struct Known {
     const char* names;
 };
 
-// Addresses seen often enough on Grove-style modules to be worth naming. Every
-// entry is a list because I2C addresses are not unique: 0x68 is an IMU on one
-// module and a real-time clock on the next. The screen offers suspects and
-// leaves the identification to whoever is holding the board.
+// Common addresses on Grove-style modules. Each entry can name several parts,
+// because modules share addresses (0x68 is an IMU on one module and an RTC on
+// another). The screen shows them as candidates, and the user identifies the
+// part.
 //
-// Entries earn their place by being seen, not by being remembered. An ENV III
-// on the bench answered on 0x44 and 0x70 and has exactly two chips, which
-// proved the QMP6988 sits on 0x70 and corrected two guesses at once: it was
-// missing from 0x70 and wrongly listed against 0x76, where the BMP280 family
-// lives. A wrong name costs more than no name, because it stops the search.
+// Add an entry only after a real module has answered on that address. A wrong
+// name misleads the user more than a missing one.
 constexpr Known kKnown[] = {
     {0x0D, "QMC5883L compass"},
     {0x18, "ES8311 codec / LIS2DH"},
@@ -60,9 +57,9 @@ m5::I2C_Class& PortService::i2c() const {
 
 bool PortService::begin() {
     if (_on) return true;
-    // The internal bus is already running, M5.begin() needing it for the IMU
-    // and the PMIC, so opening it again would be at best redundant and at worst
-    // a reconfiguration underneath a driver that is mid-conversation.
+    // M5.begin() already started the internal bus for the IMU and the PMIC.
+    // Opening it again could reconfigure it under a driver mid-transfer, so
+    // only check that it is enabled.
     _on = (_bus == Bus::Internal) ? M5.In_I2C.isEnabled() : M5.Ex_I2C.begin();
     if (!_on) SD_LOGW("port", "external I2C would not start");
     return _on;
@@ -84,11 +81,10 @@ void PortService::selectBus(Bus b) {
 //  Wiring
 // -----------------------------------------------------------------------------
 PortService::Line PortService::sampleLine(int pin) const {
-    // Two questions, one per pull direction. A line still high against the
-    // internal pull-down is being held up by something far stronger, the 4k7 to
-    // 10k pull-up every I2C module carries, which is the presence test. A line
-    // still low against the internal pull-up is being held down, which no idle
-    // bus ever is.
+    // Sample once per pull direction. A line that stays high against the
+    // internal pull-down has an external pull-up (4k7 to 10k on every I2C
+    // module), so a module is present. A line that stays low against the
+    // internal pull-up is held down. An idle bus is never held low.
     pinMode(pin, INPUT_PULLDOWN);
     delayMicroseconds(300);
     const bool high = digitalRead(pin) != 0;
@@ -104,7 +100,7 @@ PortService::Line PortService::sampleLine(int pin) const {
 
 PortService::Wiring PortService::checkWiring() {
     Wiring w;
-    if (_bus != Bus::PortA) return w;  // never take the IMU's bus apart
+    if (_bus != Bus::PortA) return w;  // leave the IMU's bus untouched
 
     const bool was = _on;
     if (was) M5.Ex_I2C.release();
@@ -127,9 +123,8 @@ bool PortService::recover() {
     digitalWrite(kSclPin, HIGH);
     delayMicroseconds(10);
 
-    // A device that hung part-way through returning a byte is waiting for the
-    // clocks it never got. Give it up to nine and it finishes the byte, sees
-    // the NACK it expects, and lets go.
+    // A device that hung mid-byte waits for its missing clocks. Up to nine
+    // pulses let it finish the byte, see a NACK and release SDA.
     for (int i = 0; i < 9 && digitalRead(kSdaPin) == 0; ++i) {
         digitalWrite(kSclPin, LOW);
         delayMicroseconds(10);
@@ -137,7 +132,7 @@ bool PortService::recover() {
         delayMicroseconds(10);
     }
 
-    // Then a stop condition, so the next transfer starts from a clean bus.
+    // Send a stop condition so the next transfer starts on an idle bus.
     pinMode(kSdaPin, OUTPUT_OPEN_DRAIN);
     digitalWrite(kSdaPin, LOW);
     delayMicroseconds(10);

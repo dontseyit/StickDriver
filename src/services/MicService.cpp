@@ -11,8 +11,7 @@ bool MicService::begin(uint32_t sampleRate, uint8_t magnification) {
     if (_on) end();
 
     if (!M5.Mic.isEnabled()) {
-        // Only reachable if M5.begin() was never told the mic exists, in which
-        // case no pins were committed and there is nothing to start.
+        // M5.begin() was not told the mic exists, so it assigned no pins.
         SD_LOGE("mic", "not configured - check cfg.internal_mic");
         return false;
     }

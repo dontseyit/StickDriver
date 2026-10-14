@@ -8,8 +8,8 @@ float axisElevationDeg(const Vec3& unitGravity, int axis) {
     const int   b = (axis + 2) % 3;
     const float perp =
         std::sqrt(unitGravity[a] * unitGravity[a] + unitGravity[b] * unitGravity[b]);
-    // atan2 rather than asin: identical for unit input, but it keeps its
-    // precision as the axis approaches vertical, where asin goes soft.
+    // atan2 gives the same angle as asin for unit input. It keeps its precision
+    // as the axis approaches vertical, where asin loses precision.
     return toDeg(std::atan2(unitGravity[axis], perp));
 }
 
@@ -21,9 +21,9 @@ void AxisCal::applyFlipPair(int axis, const Vec3& up, const Vec3& down) {
     const float b = (up[axis] + down[axis]) * 0.5f;
     const float g = (up[axis] - down[axis]) * 0.5f;
 
-    // A sane gain sits within a few percent of 1. Anything else means the two
-    // captures were not 180 deg apart, so refuse rather than poison the
-    // calibration.
+    // A valid gain is within a few percent of 1. A gain outside 0.7..1.3 means
+    // the captures were not 180 deg apart, so the pair is ignored and the
+    // calibration stays unchanged.
     if (g < 0.7f || g > 1.3f) return;
 
     bias[axis] = b;
@@ -42,8 +42,8 @@ Face Face::fromGravity(const Vec3& g) {
 }
 
 const char* Face::name() const {
-    // Named by body axis rather than by a guess at the enclosure's geometry.
-    // Z is the display normal; X and Y lie in the screen plane.
+    // Faces are named by body axis. Z is the display normal; X and Y lie in the
+    // screen plane.
     switch (axis) {
         case 0: return (sign > 0) ? "EDGE X+" : "EDGE X-";
         case 1: return (sign > 0) ? "EDGE Y+" : "EDGE Y-";
@@ -57,7 +57,7 @@ const char* Face::name() const {
 LevelReading Inclinometer::solve(const Vec3& rawAccel) {
     Vec3        g = _cal.apply(rawAccel);
     const float n = g.norm();
-    // Reject anything that is not plausibly a device at rest in 1 g.
+    // Reject a magnitude too far from 1 g for a device at rest.
     if (n < 0.25f || n > 2.5f) return LevelReading{};
     return solveUnit(g / n);
 }
@@ -67,24 +67,25 @@ LevelReading Inclinometer::solveUnit(const Vec3& g) {
 
     if (_autoFace) {
         const Face cand = Face::fromGravity(g);
-        // Hysteresis: commit to a new face only once it is within ~37 deg of
-        // vertical, so a device balanced near a corner does not oscillate.
+        // Switch to a new face only when it is within ~37 deg of vertical, so a
+        // device balanced near a corner does not switch back and forth.
         if (cand != _face && std::fabs(g[cand.axis]) >= 0.80f) _face = cand;
     }
     r.face = _face;
 
-    // A reference taken on one face cannot be honoured on another.
+    // A reference applies only to the face it was taken on.
     if (_hasRef && _refFace != _face) _hasRef = false;
 
-    // ZERO reference, as a true rotation so it stays correct at any attitude.
+    // Apply the ZERO reference as a true rotation, so it is correct at any
+    // attitude.
     const Vec3 up = _face.up();
     const Vec3 gc = _hasRef ? rotateFromTo(g, _gRef, up) : g;
 
     int a, b;
     _face.planeAxes(a, b);
 
-    // Instrument error subtracted in the angle domain. It is always a fraction
-    // of a degree, so this is exact well below the noise floor.
+    // Subtract the instrument error in the angle domain. The error is always a
+    // fraction of a degree, so this is exact to well below the noise floor.
     r.tiltA   = axisElevationDeg(gc, a) - _zeroDeg[a];
     r.tiltB   = axisElevationDeg(gc, b) - _zeroDeg[b];
     r.total   = toDeg(angleBetween(gc, up));
@@ -115,8 +116,8 @@ bool ReversalCalibration::capture(const Vec3& g) {
     const float r2a = axisElevationDeg(second, a);
     const float r2b = axisElevationDeg(second, b);
 
-    // Turning the device 180 deg about the vertical reverses the sense of any
-    // real slope but leaves the instrument's own error where it was.
+    // Turning the device 180 deg about the vertical reverses the sign of a real
+    // slope. The instrument's own error keeps its sign.
     _errDeg    = {0, 0, 0};
     _errDeg[a] = (r1a + r2a) * 0.5f;
     _errDeg[b] = (r1b + r2b) * 0.5f;
@@ -135,10 +136,10 @@ ProtractorResult Protractor::measure(const Vec3& gravity) const {
     ProtractorResult out;
     if (!_has) return out;
 
-    // The angle between the two gravity vectors is exactly the angle the device
-    // turned through, provided the rotation was about a horizontal axis, which
-    // covers every bevel, miter and tilt measurement. It needs no knowledge of
-    // WHICH axis, so the device can be held any way up.
+    // The angle between the two gravity vectors equals the angle the device
+    // turned through, if the rotation was about a horizontal axis. Every bevel,
+    // miter and tilt measurement meets this condition. The result does not
+    // depend on WHICH horizontal axis, so the device can be held any way up.
     out.included   = toDeg(angleBetween(_ref, gravity.normalized()));
     out.complement = 90.0f - out.included;
     out.supplement = 180.0f - out.included;

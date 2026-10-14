@@ -1,5 +1,6 @@
 // -----------------------------------------------------------------------------
-//  GAMES - the games, in one list. See apps/FolderApp.h for how a folder works.
+//  GAMES: a folder that lists the games. See apps/FolderApp.h for how a folder
+//  works.
 // -----------------------------------------------------------------------------
 #include "apps/FolderApp.h"
 
@@ -11,11 +12,12 @@ inline constexpr AppInfo kGamesFolder{
     .group    = "PLAY",
     .order    = 50,
     .needs    = caps(Cap::Display),
-    // Landscape, as the games are, so coming back does not turn the panel.
+    // Landscape like the games, so returning from a game does not rotate the
+    // panel.
     .rotation = 1,
     .tickHz   = 20,
     .drawHz   = 20,
-    // A list and a cursor; 160 MHz is plenty.
+    // A list needs little CPU, so 160 MHz is enough.
     .cpuMhz   = 160,
     .accent   = ui::theme::kOk,
     .what     = "The list of games. Each is still an app of its own.",

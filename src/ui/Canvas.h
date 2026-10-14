@@ -1,11 +1,11 @@
 #pragma once
 // -----------------------------------------------------------------------------
-//  Canvas - the off-screen frame buffer every app draws into.
+//  Canvas: the off-screen frame buffer every app draws into.
 //
-//  Apps never touch the panel directly. They are handed a cleared canvas, draw
-//  a whole frame, and the framework pushes it in one go, so nothing tears or
-//  flickers. Deriving from M5Canvas keeps the full LovyanGFX API available
-//  alongside the helpers below.
+//  Apps draw only into this canvas and never write to the panel. The framework
+//  clears it, the app draws a whole frame, and the framework pushes the frame
+//  in one go, so nothing tears or flickers. Canvas derives from M5Canvas, so
+//  the full LovyanGFX API is available next to the helpers below.
 // -----------------------------------------------------------------------------
 #include <M5Unified.h>
 
@@ -17,23 +17,22 @@ class Canvas : public M5Canvas {
 public:
     Canvas() : M5Canvas(&M5.Display) {}
 
-    /// Allocates the frame buffer. Internal SRAM first, because sprite pushes
-    /// out of PSRAM are noticeably slower; PSRAM is the fallback.
+    /// Allocates the frame buffer in internal SRAM, or in PSRAM if SRAM is
+    /// full. Sprite pushes from PSRAM are noticeably slower.
     bool allocate(int w, int h);
 
     int  w() const { return _w; }
     int  h() const { return _h; }
 
-    // -- text helpers, all taking the CENTRE or an anchor rather than the
-    //    top-left, which is what layout code actually wants -----------------
+    // -- text helpers; (x, y) is the anchor that `datum` names -------------
     void textAt(int x, int y, const char* s, uint16_t colour,
                 const lgfx::IFont* font, textdatum_t datum = middle_center);
     void textf(int x, int y, uint16_t colour, const lgfx::IFont* font,
                textdatum_t datum, const char* fmt, ...)
         __attribute__((format(printf, 7, 8)));
 
-    /// Degree glyph drawn as a ring, so it can sit next to the seven-segment
-    /// font, which has no such character.
+    /// Draws a degree sign as a ring. The seven-segment font has no degree
+    /// character.
     void degreeMark(int x, int y, int radius, uint16_t colour);
 
     /// Horizontal hairline at `y`, inset by `pad` on both sides.

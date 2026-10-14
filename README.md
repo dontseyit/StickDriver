@@ -19,7 +19,7 @@ Apps are still being added; today it ships with the app launcher; the console, t
 | Buttons | KEY1 G11, KEY2 G12 |
 | Expansion | Hat2 bus, HY2.0-4P Port A |
 
-Pin map, the board's quirks, battery and sleep:
+The pin map, the board's quirks, battery and sleep are in
 [docs/device.md](docs/device.md).
 
 ## Build
@@ -35,33 +35,32 @@ pio test -e native            # the hardware-free maths, on your laptop
 
 ## CONSOLE
 
-CONSOLE puts the device on WiFi and serves its own pages. The front page
-reports the cell, the die temperatures and free memory, and lists whatever
-other pages the apps you installed registered.
+CONSOLE starts the stick's own WiFi access point and serves pages over it. The
+network uses WPA2 with a key generated once per device. The screen shows the key
+and a QR code that joins your phone to it.
 
-The access point is open and anything served is readable by anyone in range.
-Turn it off when you are done.
+The front page reports the battery, the die temperatures and free memory, and
+links to the pages other apps register. Anyone who joins with the key can read
+them. The network exists only while CONSOLE is open.
 
 ## GAMES
 
-**DIVERS** — a formation shooter in the style of Galaxian (1979). A formation of
-aliens sits above you, and the ones that dive out of it are the ones that can
-kill you. Tilt to move; the gun fires on its own. `A` re-centres the tilt, hold
-`A` pauses. One bullet at a time, as in the arcade, so a miss costs you the shot
-until it clears.
+DIVERS is a formation shooter in the style of Galaxian (1979). Aliens sit in a
+formation above you, and the ones that dive out of it can kill you. Tilt to move
+and the gun fires on its own. `A` re-centres the tilt and holding `A` pauses.
+You have one bullet at a time, so a miss costs you the shot until it clears.
 
-It runs portrait, as the cabinet did: the game is the column of empty panel
-above the ship. Physics ticks at 60 Hz and the panel redraws at 30, because a
-full frame is 65 kB down a 40 MHz bus and costs 13 ms whatever the CPU is doing.
+DIVERS runs in portrait. Physics runs at 60 Hz and the screen redraws at 30 Hz.
 
-GAMES is a folder: it lists whatever games are compiled in, and holding `B`
-inside one comes back to the list rather than the launcher. A second game is one
-file that names `games` as its parent, and nothing else changes.
+GAMES is a folder that lists the games built into the firmware. Holding `B`
+inside a game returns to this list. To add a game, write one app file that names
+`games` as its parent.
 
 ## Adding an app
 
-One file, and no other file changes. See [docs/writing-apps.md](docs/writing-apps.md)
-for the whole of it; the shape is:
+An app is one directory under `src/apps/`, and adding it changes no other file.
+[docs/writing-apps.md](docs/writing-apps.md) covers the details. An app has this
+shape:
 
 ```cpp
 class MyApp : public sd::App { /* onStart, onEvent, onTick, onDraw */ };
@@ -70,10 +69,10 @@ const sd::AppInfo kInfo{ .id = "mine", .title = "MINE", .needs = sd::caps(sd::Ca
 SD_REGISTER_APP(MyApp, kInfo)
 ```
 
-Drop the directory into `src/apps/`, build, and it is in the launcher.
+Put the directory in `src/apps/` and build. The app appears in the launcher.
 
-How the framework fits together, and what each layer owes the others:
-[docs/architecture.md](docs/architecture.md).
+[docs/architecture.md](docs/architecture.md) describes how the framework fits
+together.
 
 ## Licence
 

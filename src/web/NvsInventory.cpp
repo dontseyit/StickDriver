@@ -1,31 +1,24 @@
 // -----------------------------------------------------------------------------
-//  NvsInventory - what is in the settings partition, without asking anybody.
+//  NvsInventory: a read-only listing of the settings partition.
 //
-//  NVS can describe itself. nvs_entry_find/next/info walk every key in the
-//  partition and hand back its namespace, name and type, so a complete
-//  inventory costs the services that wrote them nothing: no registry, no
-//  per-app hook, nothing to keep in step when an app is added.
+//  nvs_entry_find/next/info walk every key in the partition and return its
+//  namespace, name and type. The page lists every key this way, so services
+//  and apps need no hook to appear in it.
 //
-//  A scalar is self-describing, so a float comes out as a float: the
-//  microphone's offset and the thermal plateau are readable as the numbers they
-//  are. A blob is not. `mood/apps` is 776 bytes of a struct this file has never
-//  heard of, and decoding it would mean putting per-record knowledge in the web
-//  layer, which is the coupling this avoids. So blobs are reported as a type
-//  and a size. A hex dump of 776 bytes is not a middle ground, it is noise.
+//  A scalar shows its stored value, so calibration such as the microphone
+//  offset and the thermal plateau is readable. A blob shows only its type and
+//  size. Decoding one, such as the 776-byte `mood/apps`, would need its struct
+//  here; keep record layouts out of the web layer.
 //
-//  That is enough for the question worth asking. This partition filled up once
-//  and NOTHING said so: every app failed to save at the same moment, the radio
-//  would not start because the WiFi driver could not store its own mode, and
-//  the only trace was Arduino core logging nobody was reading. A list of
-//  namespaces with their sizes finds that in seconds.
+//  The per-namespace sizes show what fills the partition. A full partition
+//  makes every save fail, and WiFi fails to start because its driver cannot
+//  store its mode. Only the Arduino core log reports it.
 //
-//  Nothing here writes. A calibration changed from a phone breaks a measurement
-//  silently and leaves no record of when, and deleting a namespace over a
-//  network is worse.
+//  The page opens NVS read-only. Keep it without edit or delete: a calibration
+//  changed from a phone breaks measurements silently, with no record of when.
 //
-//  The access point's own key lives in this partition. It is a blob, so the
-//  size-only rule already hides it, but that is luck rather than a decision, so
-//  it is skipped by name as well.
+//  The access point key is in this partition. The page skips it by name, so it
+//  stays hidden even if blobs start showing values.
 // -----------------------------------------------------------------------------
 #include "web/Console.h"
 
@@ -46,27 +39,26 @@ struct NvsEntry {
     nvs_type_t  type  = NVS_TYPE_ANY;
     /// Bytes on flash for a blob or string; zero for a scalar.
     uint32_t    bytes = 0;
-    /// Exactly what is stored, in the type NVS says it is. Never a guess.
+    /// The stored value, formatted by its NVS type with no interpretation.
     const char* value = "";
-    /// And what it plausibly MEANS, when something generic can be said; empty
-    /// when nothing can.
+    /// A possible meaning of the value, such as `95 as float`, or empty.
     ///
-    /// Offered beside the raw rather than instead of it, because both readings
-    /// of an i32 are usually legitimate and picking one is where a diagnostic
-    /// starts lying. Arduino's Preferences stores a float as an i32 of the same
-    /// bits and a bool as an i8, so `95.0` and `1120403456` are the same four
-    /// bytes and the partition does not know which was meant.
+    /// The page shows it beside the raw value. Arduino's Preferences stores a
+    /// float as an i32 with the same bits and a bool as an i8, so `95.0` and
+    /// `1120403456` are the same four bytes. NVS does not record which was
+    /// meant.
     const char* reading = "";
 };
 
-/// "blob", "float", "u32"... never a number the caller has to look up.
+/// The short name of an NVS type, such as "u32" or "blob".
 const char* nvsTypeName(nvs_type_t t);
 
-/// Distinct namespaces, newest-found first, into `out`. Returns how many.
+/// Distinct namespaces into `out`, in the order first found. Returns how many.
 int nvsNamespaces(char out[][NVS_NS_NAME_MAX_SIZE], int max);
 
-/// Every key in `ns`, in the order the partition holds them. `row` is called
-/// once per key and nothing is buffered, so a page can stream it.
+/// Call `row` once for every key in `ns`, in partition order, and return the
+/// count. The access point key is skipped. Nothing is buffered, so a page can
+/// stream the rows.
 int nvsWalk(const char* ns, void (*row)(const NvsEntry&, void*), void* ctx);
 
 struct NvsTotals {
@@ -78,13 +70,8 @@ bool nvsTotals(NvsTotals& out);
 
 constexpr const char* kPart = NVS_DEFAULT_PART_NAME;
 
-/// The access point's own key. Hidden by name as well as by the size-only rule
-/// for blobs, so it does not depend on that rule staying true.
-///
-/// The namespace is CONSOLE's, which is where the key has lived since raising
-/// the network stopped being NOTES' job. This said "notes" for as long as it
-/// took somebody to read it: the blob rule was hiding the key by itself, which
-/// is exactly the luck the name was written down to avoid depending on.
+/// The access point key, hidden by name as well as by the size-only rule for
+/// blobs. Keep these equal to kNs and kKeyKey in web/ConsoleApp.cpp.
 constexpr const char* kHiddenNs  = "console";
 constexpr const char* kHiddenKey = "apkey";
 
@@ -94,20 +81,18 @@ bool hidden(const char* ns, const char* key) {
 
 /// Whether these four bytes read as a float somebody plausibly stored.
 ///
-/// The discrimination is better than it looks. A small integer reinterpreted as
-/// a float lands in the denormals, 5 becoming 7e-45, and a float anybody meant
-/// to keep does not. So the test is "would a float this size ever have been
-/// written", which the tiny ones fail.
+/// A small integer read as a float is a denormal (5 becomes 7e-45). The test
+/// accepts only finite magnitudes from 1e-6 to 1e9, so small integers fail it.
 bool plausibleFloat(int32_t raw, float& out) {
     std::memcpy(&out, &raw, sizeof(out));
     if (!std::isfinite(out)) return false;
-    if (out == 0.0f) return false;   // a stored zero is an integer zero already
+    if (out == 0.0f) return false;   // zero reads the same as an integer
     const float m = std::fabs(out);
     return m >= 1e-6f && m <= 1e9f;
 }
 
-/// Renders what is stored into `out`, and what it may mean into `say`. Either
-/// can be left empty; neither is ever a substitute for the other.
+/// Write the stored value into `out` and a possible meaning into `say`. Either
+/// may be empty. Sets `bytes` for a string or a blob.
 void readValue(nvs_handle_t h, const nvs_entry_info_t& info, char* out, size_t cap,
                char* say, size_t sayCap, uint32_t& bytes) {
     out[0] = '\0';
@@ -115,8 +100,8 @@ void readValue(nvs_handle_t h, const nvs_entry_info_t& info, char* out, size_t c
     bytes  = 0;
 
     switch (info.type) {
-        // Preferences keeps a bool as a one-byte integer, so 0 and 1 carry a
-        // second reading and nothing else does.
+        // Preferences stores a bool as a one-byte integer, so 0 and 1 also get
+        // a bool reading.
         case NVS_TYPE_U8:  {
             uint8_t v;
             if (nvs_get_u8(h, info.key, &v) == ESP_OK) {
@@ -137,10 +122,9 @@ void readValue(nvs_handle_t h, const nvs_entry_info_t& info, char* out, size_t c
         case NVS_TYPE_I16: { int16_t  v; if (nvs_get_i16(h, info.key, &v) == ESP_OK) std::snprintf(out, cap, "%d", static_cast<int>(v)); break; }
         case NVS_TYPE_U32: { uint32_t v; if (nvs_get_u32(h, info.key, &v) == ESP_OK) std::snprintf(out, cap, "%lu", static_cast<unsigned long>(v)); break; }
         case NVS_TYPE_I32: {
-            // The interesting one. Preferences writes a float as an i32 of the
-            // same bits, so most of the calibration on this device is in here
-            // wearing an integer's clothes. Both readings are shown and neither
-            // asserted: the partition does not know which was meant either.
+            // Preferences writes a float as an i32 with the same bits, so most
+            // of this device's calibration is stored as i32. Show both
+            // readings, because NVS does not record which one was meant.
             int32_t v;
             if (nvs_get_i32(h, info.key, &v) == ESP_OK) {
                 std::snprintf(out, cap, "%ld", static_cast<long>(v));
@@ -155,9 +139,8 @@ void readValue(nvs_handle_t h, const nvs_entry_info_t& info, char* out, size_t c
         case NVS_TYPE_I64: { int64_t  v; if (nvs_get_i64(h, info.key, &v) == ESP_OK) std::snprintf(out, cap, "%lld", static_cast<long long>(v)); break; }
 
         case NVS_TYPE_STR: {
-            // Text needs no interpreting, so it goes in the raw column as
-            // itself, truncated to what a row can hold rather than to what NVS
-            // allows, which is far more.
+            // A string that fits the row goes in the raw column unchanged. A
+            // longer one shows only its length.
             size_t len = 0;
             if (nvs_get_str(h, info.key, nullptr, &len) != ESP_OK) break;
             bytes = static_cast<uint32_t>(len);
@@ -207,9 +190,8 @@ int nvsNamespaces(char out[][NVS_NS_NAME_MAX_SIZE], int max) {
         nvs_entry_info_t info{};
         nvs_entry_info(it, &info);
 
-        // The partition does not promise to hand keys back grouped, so the
-        // names are collected first and each namespace walked on its own, which
-        // is also what makes the page readable.
+        // NVS returns keys in no namespace order, so collect the names first
+        // and walk each namespace separately.
         bool seen = false;
         for (int i = 0; i < n; ++i) {
             if (std::strcmp(out[i], info.namespace_name) == 0) { seen = true; break; }
@@ -229,7 +211,7 @@ int nvsWalk(const char* ns, void (*row)(const NvsEntry&, void*), void* ctx) {
     if (!ns || !row) return 0;
 
     nvs_handle_t h = 0;
-    // Read only, and it is the only mode this file ever opens with.
+    // Open read-only, as everywhere in this file.
     const bool haveHandle = (nvs_open(ns, NVS_READONLY, &h) == ESP_OK);
 
     int            n   = 0;
@@ -292,23 +274,19 @@ void nvsPage(Page& p) {
                  static_cast<unsigned long>(t.used * 100u / t.total));
     }
 
-    // One namespace at a time. NVS does not promise to hand keys back grouped,
-    // and a flat list in whatever order the pages hold them is a worse answer
-    // to "what is taking the space" than no list at all.
+    // List one namespace at a time, because NVS returns keys ungrouped.
     char      names[24][NVS_NS_NAME_MAX_SIZE];
     const int nsCount = nvsNamespaces(names, 24);
 
     for (int i = 0; i < nsCount && !out.gone(); ++i) {
-        // The name is escaped although it came from flash: a key is somebody
-        // else's string, and the page it lands in is not the place to find out
-        // it was not. escaped() handles any length.
+        // Escape names read from flash too, since another app wrote them.
+        // escaped() handles names of any length.
         out.put("<h2>");
         out.escaped(names[i]);
         out.put("</h2><table>");
 
-        // Streamed a row at a time through the walker's callback, so nothing
-        // here holds the inventory: a partition with a thousand keys costs the
-        // same memory as one with three.
+        // The walker streams one row per callback, so memory use does not
+        // grow with the number of keys.
         nvsWalk(names[i], [](const NvsEntry& e, void* ctx) {
             auto* o = static_cast<WebOut*>(ctx);
             o->put("<tr><td class=k>");
@@ -324,8 +302,8 @@ void nvsPage(Page& p) {
                 o->put("&mdash;");
             }
 
-            // The reading sits UNDER the raw rather than instead of it, in a
-            // quieter colour, so which one the store holds is never in doubt.
+            // The reading goes under the raw value in a dimmer colour, so the
+            // stored value stays clear.
             if (e.reading[0]) {
                 o->put("<span class=r>");
                 o->escaped(e.reading);
@@ -338,13 +316,12 @@ void nvsPage(Page& p) {
     }
 }
 
-/// A third column, for the type between a key and its value. Only this page
-/// has one: everywhere else a row is a label and a reading.
+/// Styles the type column between key and value. Rows on other pages have two
+/// columns.
 const char kNvsCss[] PROGMEM = "td.t{color:#4a525e;width:3.4em}";
 
-/// What the inventory says about itself. It matters that this is on the page
-/// rather than only in the source: somebody reading a list of sizes needs to
-/// know it is a list of sizes and not a list of contents.
+/// The page note. It tells the reader that blobs show sizes only and that the
+/// access point key is skipped.
 const char kNvsNote[] PROGMEM =
     "<p class=foot>Read only. A scalar is self-describing so its value is "
     "shown; a blob is a struct this page has never heard of, so it gets a size "

@@ -1,48 +1,31 @@
 #pragma once
 // -----------------------------------------------------------------------------
-//  Thermal - what the dies are doing, and how much of it the device did itself.
+//  Thermal: die temperatures, and how much the device heated itself.
 //
-//  This board has no thermometer. It has dies that know how hot they are, the
-//  ESP32-S3 and the BMI270, each reporting its own junction temperature: the
-//  air plus whatever the board is dissipating into it.
+//  The board has no air thermometer. The ESP32-S3 and the BMI270 each report
+//  their own junction temperature. That is the air temperature plus the heat
+//  the board dissipates.
 //
-//  Measuring the DISAGREEMENT between the dies does not work. The argument is
-//  sound, a board dissipating nothing would have them at the same temperature,
-//  but the premise is false here: the SoC and the BMI270 sit a couple of
-//  centimetres apart on one small PCB with ground planes joining them, so they
-//  rise together and the gap barely moves. Two coupled sensors cannot measure
-//  the heat that lifts them both.
+//  This file makes no ambient estimate, and screens show the dies as dies. The
+//  SoC and the BMI270 sit centimetres apart on one PCB and rise together, so
+//  their difference does not measure self-heating. Idle, they settle around
+//  70 C and 60 C, a self-heating of some FORTY degrees. That rise moves with
+//  the backlight, CPU, radio and charger, so subtracting a model of it cannot
+//  give the room temperature to within a degree.
 //
-//  Subtracting a modelled self-heating does not work either. `ambient = die -
-//  rise`, with the rise learned from the climb after a cold start, is the right
-//  shape and is defeated by the size of the number. Idle, the dies settle
-//  around 70 C and 60 C: a self-heating of some FORTY degrees. With the
-//  plateau capped at twenty-five, the device measured forty, was forbidden to
-//  believe it, subtracted twenty-five, and reported forty degrees for a room at
-//  twenty-five, at high confidence.
+//  The file keeps two measurements:
 //
-//  Raising the ceiling fixes the arithmetic, not the problem. A correction of
-//  forty degrees on a quantity wanted to within one is not a correction: it IS
-//  the measurement. The rise moves with the backlight, the CPU, the radio, and
-//  whether the charger is working, which on this device it is, all night, for
-//  the noise logger. So there is no ambient estimate here. The dies are shown
-//  as dies.
+//  THE SELF-HEATING. Switched on after a spell in a drawer, every die reads the
+//  room, because nothing has been dissipated yet. The climb from there to the
+//  plateau is the board's own contribution, observed on every cold start. MOOD
+//  uses it to tell warmth the device made from warmth it was given.
 //
-//  What is honest, and is kept:
+//  COLD READINGS. Self-heating only adds heat, so a die reading is an UPPER
+//  bound on the room. A die at 5 C proves a cold room; a die at 65 C proves
+//  nothing. The appraiser's cold rules rely on this bound, and its warm rules
+//  are stated in die temperatures.
 //
-//  THE SELF-HEATING. Switched on after a spell in a drawer, every die IS the
-//  room: nothing has been dissipated yet, so the reading is the answer rather
-//  than an estimate of it. The climb from there to the plateau is the board's
-//  own contribution, directly observed, and the device runs that experiment
-//  every time somebody switches it on cold. MOOD wants it: warmth a device made
-//  while being used is a different fact from warmth it was handed.
-//
-//  COLD READINGS. Self-heating only goes one way, so a die reading is an UPPER
-//  bound on the room and never a lower one. A die at 5 C proves a cold room; a
-//  die at 65 C proves nothing. That asymmetry is why the appraiser's cold rules
-//  are sound while the warm ones are stated in the units actually measured.
-//
-//  Hardware-free; unit-tested on the host.
+//  The code makes no hardware calls and is unit-tested on the host.
 // -----------------------------------------------------------------------------
 #include <cstdint>
 
@@ -52,11 +35,11 @@ enum class TempSource : uint8_t { Soc, Imu, Pmic, Count };
 constexpr int kTempSourceCount = static_cast<int>(TempSource::Count);
 
 const char* tempSourceName(TempSource s);
-/// What the part is, for a screen that has room to say it.
+/// Returns the part name, for a screen with room to show it.
 const char* tempSourcePart(TempSource s);
 
 /// One set of die temperatures, in Celsius. A source that did not answer is
-/// left invalid rather than zeroed: zero is a temperature.
+/// marked invalid in `ok`, because 0 is a real temperature.
 struct ThermalReading {
     float c[kTempSourceCount]{};
     bool  ok[kTempSourceCount]{};
@@ -66,101 +49,100 @@ struct ThermalReading {
     int   valid() const;
     float coolest() const;
     float hottest() const;
-    /// Mean of the sources that answered. The dies rise together on this board,
-    /// so which one is asked matters less than averaging out what each part's
-    /// own accuracy is worth, a degree or two, independently.
+    /// Returns the mean of the sources that answered. The dies rise together,
+    /// and the mean averages out each part's independent error of a degree or
+    /// two.
     float mean() const;
-    /// Kept for the screen. It drives nothing, but a spread that suddenly opens
-    /// up is worth being able to see.
+    /// Returns the hottest minus the coolest source. Only the screen uses it,
+    /// to show a spread that suddenly widens.
     float spread() const;
 };
 
 // -- the overheat guard -------------------------------------------------------
-//  This device has no cooling and no way to shed heat except stopping. Nothing
-//  in normal use comes near these numbers; the guard is for a fault, a charger
-//  working inside a closed bag, or a sun-facing dashboard.
+//  The device has no cooling, and stopping is its only way to shed heat.
+//  Normal use stays well below these limits. The guard is for a fault, a
+//  charger working inside a closed bag, or a sun-facing dashboard.
 
-/// Where the guard fires. The S3 is rated to 105 C junction and this board
-/// idles near 70, so 90 clears ordinary use with room left below the rating.
+/// The die temperature at which the guard fires. The S3 is rated to 105 C
+/// junction and this board idles near 70, so 90 sits between the two.
 constexpr float kOverheatC = 90.0f;
 
-/// Consecutive over-limit readings, one a second, before it fires. A die this
-/// hot is heated by a board that cannot cool in three seconds, so a single
-/// sample over the line is the sensor and not the temperature.
+/// Consecutive over-limit readings, one a second, before the guard fires. A
+/// board this hot cannot cool within three seconds, so a single high sample is
+/// sensor noise.
 constexpr uint8_t kOverheatSamples = 3;
 
 /// Counts consecutive over-limit readings and returns true once `streak`
-/// reaches kOverheatSamples. `valid` false leaves the streak where it is: a
-/// sensor that stopped answering is not evidence of a cool board either.
+/// reaches kOverheatSamples. With `valid` false the streak is unchanged,
+/// because a silent sensor does not show that the board has cooled.
 bool overheatTrip(float hottestC, bool valid, float limitC, uint8_t& streak);
 
-/// Watches the board go from cold to warm and measures what that cost it. What
-/// is left of an earlier thermometer: the part that was a measurement rather
-/// than an inference. See the header.
+/// Watches the board go from cold to warm and measures its self-heating. See
+/// the file header.
 class ThermalModel {
 public:
-    /// How high the dies sit above the room once warmed through, before the
-    /// device has measured its own. Replaced by the first cold start that runs
-    /// long enough to level off.
+    /// The assumed rise of the dies above the room once warm, used until the
+    /// device measures its own. The first cold start that runs long enough to
+    /// level off replaces it.
     static constexpr float kDefaultPlateauC = 7.0f;
 
-    /// The ceiling on that. Forty from measurements on this board, plus half as
-    /// much again, because a ceiling guards against a corrupt stored value
-    /// rather than stating a belief about the hardware. The real bound is
-    /// riseC()'s: the model can never subtract heat it did not watch arrive.
+    /// The ceiling on the plateau, set to the forty degrees measured on this
+    /// board plus half again. It guards against a corrupt stored value. On a
+    /// possibly-cold session, riseC() also never exceeds the observed climb.
     static constexpr float kMaxPlateauC = 60.0f;
 
-    /// Time constant of the warm-up. Fixed rather than fitted: the plateau is
-    /// what the answer is sensitive to, and estimating both from one noisy
-    /// curve trades a solid number for two shaky ones.
+    /// Time constant of the warm-up. Keep it fixed. The answer depends mostly
+    /// on the plateau, and fitting both from one noisy curve makes both
+    /// unreliable.
     static constexpr float kWarmupTauSec = 240.0f;
 
     /// How far the dies must climb before a session counts as having started
-    /// cold. Below this the climb could be the room, or a part-cooled board.
+    /// cold. A smaller climb could come from the room or a part-cooled board.
     static constexpr float kColdRiseC = 2.5f;
 
-    /// How long a possibly-cold session gets to prove itself before it is
-    /// concluded to have started warm. A cold board is five degrees up inside
-    /// this, so a board that has not moved was not cold.
+    /// How long a possibly-cold session has to show a cold start before it is
+    /// treated as warm. A cold board rises five degrees within this time, so a
+    /// board that has not risen was not cold.
     static constexpr uint32_t kColdVerdictSec = 300;
 
-    /// The climb is over when it slows to this, in degrees per minute, having
-    /// run at least this long.
+    /// The climb is over when it slows to kPlateauRateCPerMin (degrees per
+    /// minute) after running at least kPlateauMinSec.
     static constexpr float    kPlateauRateCPerMin = 0.12f;
     static constexpr uint32_t kPlateauMinSec      = 600;
 
-    /// How much of each measured plateau is taken. Sessions differ, by screen,
-    /// radio and charger, so one is evidence rather than the answer.
+    /// The weight given to each newly measured plateau. Sessions differ in
+    /// screen, radio and charger use, so one session only adjusts the value.
     static constexpr float kPlateauBlend = 0.35f;
 
     void reset();
 
-    /// Called once at start-up. `mayBeCold` is false when the restart itself
-    /// says the board was already running (a panic, a watchdog, a reflash),
-    /// where no amount of thermal evidence should be believed.
+    /// Call once at start-up. Pass `mayBeCold` false when the reset reason
+    /// shows the board was already running (a panic, a watchdog, a reflash).
+    /// The session then never counts as a cold start, whatever the dies read.
     void beginSession(bool mayBeCold);
 
     void update(const ThermalReading& r, float dt, uint32_t atSec);
 
     bool  known() const { return _have; }
-    /// The die temperature everything here is built from: the mean of the parts
-    /// that answered. A junction temperature, and nothing else.
+    /// The mean die temperature of the parts that answered. Every other value
+    /// here derives from it. It is a junction temperature only.
     float dieC() const { return _die; }
-    /// Self-heating the model currently believes is in that number.
+    /// The self-heating the model currently estimates is in dieC().
     float riseC() const;
-    /// The most the dies have risen since the anchor. It bounds the answer: the
-    /// device cannot have heated itself more than they have ever gone up.
+    /// The most the dies have risen since the anchor. On a possibly-cold
+    /// session it bounds riseC(), because the device cannot have heated itself
+    /// more than the dies rose.
     float observedClimbC() const { return _maxClimb; }
 
-    /// The plateau in force, and whether it was measured or assumed.
+    /// The current plateau, and whether it was measured or assumed.
     float plateauC() const { return _plateau; }
     bool  plateauLearned() const { return _learned; }
     void  setPlateau(float c, bool learned);
 
-    /// Whether this session proved itself to have started cold.
+    /// Returns true when this session is confirmed to have started cold.
     bool anchored() const { return _anchored; }
-    /// And what the dies read at that moment. On an anchored session that was
-    /// the room: the one instant this device measures it rather than guessing.
+    /// The die reading at the start of the session. On an anchored session it
+    /// is the room temperature, the only time this device measures it directly.
     float anchorC() const { return _anchorC; }
 
 private:
@@ -179,8 +161,8 @@ private:
     float    _sinceAnchor = 0.0f;
     bool     _started    = false;
 
-    /// Slow-moving copy of the die temperature, for deciding when the climb has
-    /// stopped without reading the answer off one noisy sample.
+    /// Slow-moving copy of the die temperature. The plateau test reads it, so
+    /// one noisy sample cannot end the climb.
     float _maxClimb  = 0.0f;
     float _slowDie   = 0.0f;
     float _ratePerMin = 0.0f;

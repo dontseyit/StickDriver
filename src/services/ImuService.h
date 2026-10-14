@@ -1,10 +1,9 @@
 #pragma once
 // -----------------------------------------------------------------------------
-//  ImuService - the BMI270, wrapped.
+//  ImuService reads the BMI270 accelerometer and gyroscope.
 //
-//  Apps see plain Vec3 values in physical units and a monotonic sample counter.
-//  Nothing above this line knows the part number, so swapping the IMU or adding
-//  a magnetometer is a change to one file.
+//  Apps get Vec3 values in physical units and a monotonic sample counter. Only
+//  this service knows the part number.
 // -----------------------------------------------------------------------------
 #include "mathx/Vec3.h"
 
@@ -28,23 +27,19 @@ public:
     uint32_t samples() const   { return _samples; }
     uint32_t lastSampleUs() const { return _lastUs; }
 
-    /// Measured update rate, for confirming the filter is fed at the rate its
-    /// constants assume.
+    /// Measured update rate in Hz, for checking that filters get the rate
+    /// their constants assume.
     float rateHz() const { return _rateHz; }
 
-    /// Sets the accelerometer's output data rate.
+    /// Sets the accelerometer's output data rate (ODR).
     ///
-    /// M5Unified leaves the BMI270 at its power-on 100 Hz and offers no way to
-    /// change it, which caps any spectrum at 50 Hz, below most of a 3D
-    /// printer's frame resonances. The rate lives in the low nibble of
-    /// ACC_CONF, so this reads that register, replaces the nibble and writes it
-    /// back, leaving the part's own filter selection alone: that filter is
-    /// chosen for the ODR and is what stops energy above Nyquist folding back.
+    /// M5Unified leaves the BMI270 at its power-on 100 Hz and has no setter.
+    /// This rewrites only the ODR nibble of ACC_CONF. The filter bits stay
+    /// unchanged, because the part's filter follows the ODR and prevents
+    /// aliasing.
     ///
-    /// Accepts 100, 200, 400, 800 or 1600 and rounds down. begin() asserts
-    /// 100 Hz, because the sensor keeps its configuration until something
-    /// changes it, and an app that raised the rate and exited would leave every
-    /// other app reading a sensor it does not expect.
+    /// Accepts 100, 200, 400, 800 or 1600 and rounds down. The sensor keeps
+    /// its rate until a power cycle, so begin() and end() reset it to 100 Hz.
     bool setSampleRate(uint16_t hz);
     uint16_t sampleRateHz() const { return _configuredHz; }
 
@@ -57,7 +52,7 @@ private:
     uint32_t _lastUs  = 0;
     float    _rateHz  = 0.0f;
     uint16_t _configuredHz = 100;
-    uint8_t  _addr         = 0;   ///< found, not assumed
+    uint8_t  _addr         = 0;   ///< probed by findBmi270(), 0 until found
     bool     _ok      = false;
 };
 

@@ -2,15 +2,13 @@
 // -----------------------------------------------------------------------------
 //  Hardware capabilities.
 //
-//  This is what stops one app breaking another. The StickS3 has mutually
-//  hostile peripherals: the microphone and the speaker amplifier share their
-//  clock lines, and PORT.A needs EXT_5V switched on where M5Unified switched it
-//  off. Each app declares what it needs and ServiceHub owns the arbitration in
-//  one place.
+//  Each app declares the peripherals it needs, and ServiceHub arbitrates
+//  between apps in one place. Some StickS3 peripherals conflict. The
+//  microphone and the speaker amplifier share clock lines, and PORT.A needs
+//  EXT_5V switched on after M5Unified switches it off.
 //
-//  Add a peripheral -> add a bit here, a case in ServiceHub::acquire() and
-//  release(), and any conflict rule to expandImplied() below. No existing app
-//  changes, and none can get the sequencing wrong.
+//  To add a peripheral, add a bit here, a case in ServiceHub::acquire() and
+//  release(), and any conflict rule to expandImplied() below.
 // -----------------------------------------------------------------------------
 #include <cstdint>
 
@@ -43,18 +41,12 @@ constexpr bool has(CapMask m, Cap c) {
     return (m & static_cast<CapMask>(c)) != 0;
 }
 
-/// What a request means once the board's own hostilities are applied: implied
-/// bits are added, and bits it cannot have alongside what it asked for struck.
+/// Applies the board's conflict rules to a requested mask. It adds implied bits
+/// and clears bits that conflict with the request.
 ///
-/// It lives here rather than in the hub that calls it because it is the only
-/// part of the arbitration that states something about the hardware rather than
-/// acting on it: nothing is begun or ended, and the same mask in always gives
-/// the same mask out. That is what makes it checkable on a host; see
-/// test/test_caps.
-///
-/// `libraryMode` is passed rather than read, because the rule is about the
-/// setting's value, not where it is kept. The hub reads it from
-/// services/SystemSettings.h and hands it over.
+/// It is a pure function that starts or stops no hardware, so test/test_caps
+/// runs it on the host. The hub reads `libraryMode` from
+/// services/SystemSettings.h and passes it in.
 CapMask expandImplied(CapMask want, bool libraryMode);
 
 }  // namespace sd

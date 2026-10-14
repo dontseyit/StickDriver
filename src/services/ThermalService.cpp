@@ -11,23 +11,20 @@ namespace sd {
 namespace {
 
 constexpr const char* kNs         = "thermal";
-// Deliberately not "plateau". Every value written under that key was measured
-// against a ceiling of 25 C and is clamped, and feeding one into learnPlateau's
-// blend would take a device eight cold starts to crawl off a figure that was
-// never true. The old key is left where it is and ignored.
+// Leave the old "plateau" key unused. Its values were clamped to a 25 C
+// ceiling, and learnPlateau's blend would take eight cold starts to recover
+// from one.
 constexpr const char* kKeyPlateau = "warmup";
 
-// Nothing here needs calibrating any more. The one number a PERSON had to
-// measure was the trim on the air estimate, and the air estimate is gone. The
-// plateau stays, because the device learns that one by watching itself.
+// The device learns the plateau by itself, so it is stored here. Calibration
+// holds only values a person measures.
 
-/// Below the BMI270's specified operating range, so nothing it says here is a
-/// measurement. -41.0 exactly is its invalid-reading sentinel arriving
-/// converted; a part genuinely colder than this has stopped being a sensor.
+/// The bottom of the BMI270's specified range. Readings at or below it are
+/// invalid; exactly -41.0 is the converted invalid-reading sentinel.
 constexpr float kImuFloorC = -40.0f;
 
-/// A learned constant is only worth writing back when it has moved. NVS is
-/// flash, and this ticks every second for the life of the device.
+/// Write the plateau back only after it moves by kSaveDelta, and at most once
+/// per kSaveMinGapMs. NVS is flash, and this ticks every second.
 constexpr float    kSaveDelta    = 0.05f;
 constexpr uint32_t kSaveMinGapMs = 60000;
 
@@ -35,17 +32,16 @@ constexpr uint32_t kSaveMinGapMs = 60000;
 
 // -----------------------------------------------------------------------------
 void ThermalService::begin() {
-    // Borrowed, not re-driven: M5Unified has already brought this bus up for
-    // the IMU and the battery gauge, and installing a second driver on it is
-    // the one way to break both.
+    // Reuse the internal I2C bus that M5Unified started for the IMU and the
+    // battery gauge. A second driver on that bus breaks both.
     _pmicOk = (_pm1.begin(&m5::In_I2C) == M5PM1_OK);
     if (!_pmicOk) SD_LOGW("thermal", "PMIC did not answer");
 
     installSoc();
 
     load();
-    // Told once, at the top, because after this the only evidence is thermal
-    // and a restart that cooled nothing must never look like a cold start.
+    // Pass the reset reason now. Later the model has only temperatures to go
+    // on, and a warm restart must not look like a cold start.
     _model.beginSession(startMayBeCold());
     _ready      = true;
     _lastReadMs = 0;
@@ -53,9 +49,9 @@ void ThermalService::begin() {
 }
 
 bool ThermalService::installSoc() {
-    // Installed by us and not by Arduino's temperatureRead(), which owns a
-    // process-wide singleton we cannot configure or reset. Only one of the two
-    // can exist, so nothing in this firmware may call that function.
+    // Arduino's temperatureRead() owns a process-wide singleton that cannot
+    // be configured or reset, and only one sensor can exist. Read temperatures
+    // through ThermalService and leave temperatureRead() uncalled.
     temperature_sensor_config_t cfg =
         TEMPERATURE_SENSOR_CONFIG_DEFAULT(kSocRangeMinC, kSocRangeMaxC);
     if (temperature_sensor_install(&cfg, &_tsens) != ESP_OK) {
@@ -82,9 +78,8 @@ void ThermalService::releaseSoc() {
 void ThermalService::read(ThermalReading& out) {
     out = ThermalReading{};
 
-    // Asked for only when it is worth asking. The driver logs an error of its
-    // own on every failed call, so a sensor that has stopped answering costs a
-    // line of serial output a second until something stops calling it.
+    // Read the SoC sensor only when due. The driver logs an error on every
+    // failed call, so a failing sensor waits kSocCooldownMs between attempts.
     const bool due = (_socNextMs == 0) ||
                      static_cast<int32_t>(millis() - _socNextMs) >= 0;
     if (_tsens && due) {
@@ -95,8 +90,8 @@ void ThermalService::read(ThermalReading& out) {
             _socNextMs = 0;
         } else {
             if (_socFails < 0xFFFF) ++_socFails;
-            // Restarted on the tenth failure and every tenth after, which once
-            // the cooldown is in force is one attempt every five minutes.
+            // Reinstall on every tenth failure. With the cooldown, that is one
+            // attempt every five minutes.
             if (_socFails % kSocRetryAfter == 0) {
                 releaseSoc();
                 if (installSoc()) ++_socRestarts;
@@ -107,17 +102,15 @@ void ThermalService::read(ThermalReading& out) {
         }
     }
 
-    // The BMI270 answers 0x8000 for "no valid temperature": a part not in an
-    // active mode has nothing to report. M5Unified does not check for it, and
-    // runs the sentinel through the same 23 + adc/512 as any reading, handing
-    // back exactly -41.0 C, which is inside set()'s sanity window and would go
-    // straight into the mean. The part's specified range stops at -40, so
-    // anything below that is the sentinel or worse.
+    // The BMI270 returns 0x8000 when it has no valid temperature, for example
+    // outside an active mode. M5Unified converts it like any reading
+    // (23 + adc/512) to exactly -41.0 C. That passes set()'s sanity check, so
+    // drop anything at or below kImuFloorC.
     float imuC = 0.0f;
     if (M5.Imu.getTemp(&imuC) && imuC > kImuFloorC) out.set(TempSource::Imu, imuC);
 
-    // Read but never set() into the model: this is millivolts, not degrees.
-    // See the header for what went wrong when it was treated as the latter.
+    // Keep this out of the model. The value is in millivolts; see the file
+    // header.
     _pmicRead = false;
     if (_pmicOk) {
         uint16_t mv = 0;
@@ -153,8 +146,7 @@ void ThermalService::guardOverheat() {
     if (!overheatTrip(_last.hottest(), _last.valid() > 0, kOverheatC, _hotStreak)) {
         return;
     }
-    // Logged before anything else: after the next two lines there is no serial
-    // port, and the reason the device went dark has to be somewhere.
+    // Log first. After the next two lines the serial port is gone.
     SD_LOGE("thermal", "%.1f C over the %.0f C limit - cutting power",
             static_cast<double>(_last.hottest()),
             static_cast<double>(kOverheatC));
@@ -180,8 +172,7 @@ bool ThermalService::startMayBeCold() {
         case ESP_RST_USB:
         case ESP_RST_JTAG:
         case ESP_RST_CPU_LOCKUP:
-            // The board was running a moment ago, whatever the dies do next. A
-            // reflash lands here, which is why this check exists.
+            // The board was running a moment ago. A reflash also lands here.
             return false;
         default:
             return true;
@@ -206,16 +197,16 @@ void ThermalService::load() {
 
     const float p = st.getFloat(kKeyPlateau, -1.0f);
     if (p >= 0.0f) _model.setPlateau(p, true);
-    // Read back rather than kept: setPlateau clamps, and the saved copy has to
-    // be what the model holds or every tick looks like a change.
+    // Copy the value back from the model, because setPlateau clamps. A saved
+    // copy that differs from the model marks every tick as a change.
     _savedPlateau = _model.plateauC();
 }
 
 void ThermalService::save() {
     Settings st(kNs, false);
     if (!st.ok()) return;
-    // Only a MEASURED plateau is written. Storing the built-in guess would make
-    // the next boot believe the device had calibrated itself.
+    // Write only a learned plateau. A stored default would look learned on
+    // the next boot.
     if (_model.plateauLearned()) st.putFloat(kKeyPlateau, _model.plateauC());
     _savedPlateau = _model.plateauC();
     _lastSaveMs = millis();

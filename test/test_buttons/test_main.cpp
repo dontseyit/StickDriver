@@ -1,10 +1,8 @@
 // -----------------------------------------------------------------------------
 //  Host tests for the button grammar.  pio test -e native
 //
-//  The first three chord tests are the sequences that failed on the device for
-//  a year: a chord pressed and released the way a hand presses one, each ending
-//  with a stray Click or a Back. They are written as the exact event list,
-//  because "one Menu and nothing else" is the whole claim.
+//  The chord tests press and release both buttons the way a hand does. Each one
+//  asserts the exact event list, so a stray Click or Back fails it.
 // -----------------------------------------------------------------------------
 #include <unity.h>
 
@@ -33,9 +31,9 @@ const char* typeName(EvType t) {
     }
 }
 
-/// A finger script: at each time, which of A and B are down. Sampled every 5 ms
-/// as the main loop does, with everything the grammar says collected as
-/// "TypeBtn" tokens: "ClickA", "Back", "Menu".
+/// One step of a finger script. From atMs on, a and b say which button is down.
+/// run() samples the script every 5 ms like the main loop and joins the events
+/// as "TypeBtn" tokens such as "ClickA". Back and Menu carry no button letter.
 struct Step { uint32_t atMs; bool a; bool b; };
 
 std::string run(const std::vector<Step>& script, uint32_t untilMs) {
@@ -61,8 +59,7 @@ std::string run(const std::vector<Step>& script, uint32_t untilMs) {
 //  The chord
 // -----------------------------------------------------------------------------
 void test_chord_released_early_and_unevenly_is_one_menu(void) {
-    // Both down together, A up at 300 ms, B lingers to 600 ms. This used to be
-    // "ClickA Back": the click from the first finger and the app closing.
+    // Both go down at 0, A lifts at 300 ms and B lifts at 600 ms.
     const std::string got = run({{0, true, true}, {300, false, true}, {600, false, false}}, 800);
     TEST_ASSERT_EQUAL_STRING("Menu", got.c_str());
 }
@@ -73,13 +70,13 @@ void test_quick_tap_chord_is_a_menu(void) {
 }
 
 void test_second_finger_landing_late_is_still_a_chord(void) {
-    // A at 0, B at 400 - past the old 180 ms window but before A goes long.
+    // A goes down at 0 and B at 400 ms, before A reaches a long press at 550 ms.
     const std::string got = run({{0, true, false}, {400, true, true}, {700, false, false}}, 900);
     TEST_ASSERT_EQUAL_STRING("Menu", got.c_str());
 }
 
 void test_chord_held_long_stays_one_menu(void) {
-    // Held two seconds: no LongPress, no Repeat, no Back, no Release.
+    // Both buttons stay down for two seconds, and the grammar emits only Menu.
     const std::string got = run({{0, true, true}, {2000, false, false}}, 2200);
     TEST_ASSERT_EQUAL_STRING("Menu", got.c_str());
 }
@@ -95,8 +92,8 @@ void test_menu_arrives_the_moment_the_second_finger_lands(void) {
 }
 
 void test_a_button_already_gone_long_is_not_a_chord(void) {
-    // B held for Back, then A pressed while B is still down: Back has already
-    // happened, and A is its own gesture.
+    // B is held until Back fires, then A goes down while B is still down. A is
+    // then a separate gesture.
     const std::string got = run({{0, false, true}, {700, true, true}, {800, false, true}, {900, false, false}}, 1100);
     TEST_ASSERT_EQUAL_STRING("Back ReleaseA ClickA ReleaseB", got.c_str());
 }
@@ -108,14 +105,14 @@ void test_the_gesture_after_a_chord_is_ordinary(void) {
 }
 
 void test_lifting_one_finger_and_repressing_does_not_refire(void) {
-    // A stays down, B taps twice on top of it: one chord per gesture.
+    // A stays down while B taps twice. The gesture yields one chord.
     const std::string got = run({{0, true, true}, {200, true, false}, {300, true, true},
                                  {400, true, false}, {500, false, false}}, 700);
     TEST_ASSERT_EQUAL_STRING("Menu", got.c_str());
 }
 
 // -----------------------------------------------------------------------------
-//  Everything else, unchanged and pinned
+//  Other gestures
 // -----------------------------------------------------------------------------
 void test_click(void) {
     TEST_ASSERT_EQUAL_STRING("ReleaseA ClickA", run({{0, true, false}, {100, false, false}}, 300).c_str());
@@ -131,7 +128,8 @@ void test_b_held_is_back(void) {
 }
 
 void test_a_held_is_long_then_repeats(void) {
-    // Long at 550, first repeat 400 later, then every 110.
+    // LongPress fires at 550 ms, the first repeat 400 ms later, then one every
+    // 110 ms.
     const std::string got = run({{0, true, false}, {1200, false, false}}, 1400);
     TEST_ASSERT_EQUAL_STRING("LongA RepeatA RepeatA RepeatA ReleaseA", got.c_str());
 }

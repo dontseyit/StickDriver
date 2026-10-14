@@ -1,26 +1,28 @@
 #pragma once
 // -----------------------------------------------------------------------------
-//  FolderApp - a launcher entry that is a list of other apps.
+//  FolderApp: a launcher entry that lists other apps.
 //
-//  A folder holds no list. A tool names the folder as its parent in its own
-//  AppInfo, the launcher skips anything with a parent, and the folder lists
-//  whatever named it. Each tool keeps its AppInfo, hardware, HELP page and
-//  saved state; Back inside one returns to the folder via AppManager's stack.
+//  A tool names the folder as its parent in its own AppInfo. The launcher skips
+//  apps with a parent, and the folder lists every app that names it. Each tool
+//  keeps its AppInfo, hardware, HELP page and saved state. Back inside a tool
+//  returns to the folder through AppManager's stack.
 //
-//  One template, not one file per folder: a folder's .cpp is an AppInfo and one
-//  line. That AppInfo must have EXTERNAL linkage: write `inline constexpr
-//  AppInfo kSomethingFolder` at namespace scope, never the `constexpr AppInfo
-//  kInfo` in an anonymous namespace the rest of this tree uses. The anonymous
-//  form compiles and links, then shows every folder's title over a wrong list.
+//  Every folder uses this template, and a folder's .cpp is an AppInfo and one
+//  line. Give that AppInfo EXTERNAL linkage by writing `inline constexpr
+//  AppInfo kSomethingFolder` at namespace scope. The anonymous-namespace
+//  `constexpr AppInfo kInfo` used elsewhere in this tree compiles and links,
+//  then shows every folder's title over the wrong list.
 //
 //  A template argument naming an object in an anonymous namespace mangles to
-//  `_GLOBAL__N_1` with nothing identifying the translation unit, so four folders
-//  emit four instantiations under one name. Instantiations are weak symbols: the
-//  linker keeps the first and drops the rest, every folder runs that one's code
-//  bound to that one's kInfo, buildIndex() filters on the wrong id, and
-//  s_lastLaunched becomes one shared cursor. Titles stay right because
-//  AppManager reads them from the registry. `constexpr` at namespace scope
-//  implies `const` and internal linkage; `inline` makes the object external.
+//  `_GLOBAL__N_1`. That name does not identify the translation unit, so four
+//  folders emit four instantiations under one name. Instantiations are weak
+//  symbols, so the linker keeps the first and drops the rest.
+//
+//  Every folder then runs the first one's code bound to the first one's kInfo.
+//  buildIndex() filters on the wrong id, and s_lastLaunched becomes one shared
+//  cursor. Titles stay correct because AppManager reads them from the registry.
+//  `constexpr` at namespace scope implies `const` and internal linkage, and
+//  `inline` makes the object external.
 // -----------------------------------------------------------------------------
 #include "core/App.h"
 #include "core/AppManager.h"
@@ -38,7 +40,8 @@ public:
     void onStart() override {
         buildIndex();
         _menu.setCount(_count);
-        // Coming back from a tool should land on that tool, not at the top.
+        // Select the last launched tool, so returning from it keeps the cursor
+        // on it.
         for (int i = 0; i < _count; ++i) {
             if (_index[i] == s_lastLaunched) { _menu.select(i); break; }
         }
@@ -57,7 +60,7 @@ public:
             }
             return true;
         }
-        return false;   // Back leaves for the launcher, as it does everywhere
+        return false;   // unconsumed Back returns to the launcher
     }
 
     void onDraw(ui::Canvas& c) override {
@@ -73,8 +76,8 @@ private:
     static constexpr int kMax = AppRegistry::kMaxApps;
 
     void buildIndex() {
-        // info(), not kInfo: if the linkage rule above is ever broken, the one
-        // AppManager handed this instance is still right. The check then logs.
+        // Use info(). It stays correct even when the linkage rule above is
+        // broken, and the check below logs the mismatch.
         const AppInfo& self = info();
         if (std::strcmp(self.id, kInfo.id) != 0) {
             SD_LOGE("folder", "'%s' is running '%s' code - see FolderApp.h",
@@ -107,7 +110,8 @@ private:
     int          _index[kMax]{};
     int          _count = 0;
 
-    /// Survives teardown so the cursor stays put. One per folder instantiation.
+    /// The static keeps the cursor position across app teardown. Each folder
+    /// instantiation has its own.
     static int s_lastLaunched;
 };
 

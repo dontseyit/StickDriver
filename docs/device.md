@@ -16,16 +16,18 @@ Expansion interfaces:
     HY2.0-4P interface
 
 ## Infrared Reception Notes
-1.The infrared receiving and decoding of StickS3 must use the ESP32 RMT peripheral and does not support receiving and decoding via GPIO method.
-2. When using the infrared receiver function, the speaker amplifier must be turned off; otherwise, reception will not work properly. The operation method can be referenced in the tutorial
-3. Ensure that the transmitter and receiver are aligned as directly as possible, and keep a distance of no less than 30 cm between them. If the distance is too short, abnormal reception may occur.
+
+1. Receive and decode infrared with the ESP32 RMT peripheral. Decoding through plain GPIO is not supported.
+2. Turn the speaker amplifier off while receiving infrared, or reception fails. The official tutorial shows how.
+3. Point the transmitter and receiver at each other as directly as possible, and keep them at least 30 cm apart. At shorter distances reception can be unreliable.
 
 ## Speaker Volume Notice
-When powered by battery (USB not connected), it is recommended to keep the speaker volume below 75% to avoid unexpected device reboot caused by excessive power consumption.
+
+On battery power (USB not connected), keep the speaker volume below 75%. A higher volume draws enough current to reboot the device.
 
 ## EXT_5V_EN
 
-In the default initialization of M5Unified, EXT_5V_EN is disabled. This operation turns off the power supply to the Grove, Hat EXT_5V interfaces, and IR TX/RX, and switches them to input mode. In this state, an external 5V power input is required for IR TX/RX to operate properly. For use cases without an external power supply, you can re-enable the EXT_5V output mode through the following API to restore power to IR TX/RX.
+M5Unified disables EXT_5V_EN at init. This cuts power to the Grove port, the Hat EXT_5V pin and IR TX/RX, and switches them to input mode. IR TX/RX then work only with an external 5V supply. Without one, re-enable EXT_5V output with this call:
 
 ```cpp
 M5.Power.setExtOutput(true);   // EXT_5V OUTPUT
@@ -67,12 +69,12 @@ IR,IR_TX,IR_RX
 Exposed GPIO,G0,G1,G2,G3,G4,G5,G6,G7,G8,G43,G44
 Also on header,EXT_5V,5VIN,3V3,GND
 
-G1-G8 are ADC1 channels 0-7. ADC1 matters: ADC2 shares hardware with the radio
-and cannot be read while WiFi is up.
+G1-G8 are ADC1 channels 0-7. Use ADC1 for analog input, because ADC2 shares
+hardware with the radio and cannot be read while WiFi is up.
 
-Do not use for input:
+For input, use a Hat2 GPIO other than these:
   G0   Boot button, strapping pin
-  G3   strapping pin - selects the JTAG source at reset
+  G3   strapping pin (selects the JTAG source at reset)
   G43  serial console TX (U0TXD)
   G44  serial console RX (U0RXD)
 
@@ -83,17 +85,17 @@ PORT.CUSTOM,GND,5V,G9,G10
 
 ## Power management
 
-Collected 2026-09-11 from docs.m5stack.com/en/arduino/m5sticks3/m5pm1 and /battery, the M5PM1 Arduino library 1.0.6 (github.com/m5stack/M5PM1, README_FUNCTION_EN.md), the M5PM1 Chip User Manual v1.9 (m5stack-doc.oss-cn-shenzhen.aliyuncs.com/1207/M5PM1_Datasheet_EN.pdf) and M5Unified 0.2.21 `utility/power/M5PM1_Class.*`. Where the sources disagree, the manual wins.
+This section draws on these sources, read on 2026-09-11: docs.m5stack.com/en/arduino/m5sticks3/m5pm1 and /battery, the M5PM1 Arduino library 1.0.6 (github.com/m5stack/M5PM1, README_FUNCTION_EN.md), the M5PM1 Chip User Manual v1.9 (m5stack-doc.oss-cn-shenzhen.aliyuncs.com/1207/M5PM1_Datasheet_EN.pdf) and M5Unified 0.2.21 `utility/power/M5PM1_Class.*`. Where they disagree, it follows the manual.
 
 ### In this project
 
-- The PMIC sits on I2C SDA 47 / SCL 48 at 0x6E, 100 kHz (400 kHz switchable). M5GFX owns that bus as `I2C_NUM_1` and already talks to the PMIC at init (probe, L3B on, `I2C_CFG = 0`). Talk to it through `m5gfx::i2c::*` on `I2C_NUM_1` or M5Unified's `M5PM1_Class` over `In_I2C`. Do not call `Wire`/`Wire1.begin(47, 48)` or the M5PM1 library's `begin(TwoWire*, ...)` / `begin(i2c_port_t, ...)`: a second driver on the same pins breaks both. The M5PM1 library's `begin(m5::I2C_Class*, addr, speed)` overload is the compatible one; include M5Unified before M5PM1.
-- Firmware that never touches the PMIC is safe: watchdog off by default, no power-hold pin, L0/L1/L2 on at PMIC start, L3B switched on by M5GFX.
-- Battery mode limits: speaker volume under 75 % (see Speaker Volume Notice), and USB/5VOUT readings under 4 V count as absent.
+- The PMIC sits on I2C SDA 47 / SCL 48 at 0x6E, 100 kHz (400 kHz switchable). M5GFX owns that bus as `I2C_NUM_1` and already talks to the PMIC at init (probe, L3B on, `I2C_CFG = 0`). Talk to it through `m5gfx::i2c::*` on `I2C_NUM_1` or M5Unified's `M5PM1_Class` over `In_I2C`. Do not call `Wire`/`Wire1.begin(47, 48)` or the M5PM1 library's `begin(TwoWire*, ...)` / `begin(i2c_port_t, ...)`. A second driver on the same pins breaks both. From the M5PM1 library, use the `begin(m5::I2C_Class*, addr, speed)` overload, and include M5Unified before M5PM1.
+- Firmware can leave the PMIC alone. Its watchdog is off by default, it needs no power-hold pin, L0, L1 and L2 are on at PMIC start, and M5GFX switches L3B on.
+- On battery, keep the speaker volume under 75 % (see Speaker Volume Notice). A USB or 5VOUT reading under 4 V counts as absent.
 
 ### Power tree
 
-Not cascaded: L1 to L3B are each fed from L0, so they switch independently.
+L0 feeds each of L1 to L3B directly, so they switch independently.
 
 | Level | Powers | Switched by | Default |
 | --- | --- | --- | --- |
@@ -114,7 +116,7 @@ The side button is `PWR_BTN` on the PMIC, not an ESP32 GPIO.
 - Double click: power off to L0. Disable with `setDoubleOffDisable(true)` ("high risk"); a double click then raises IRQ Status 3 bit 2.
 - Download mode: `enterDownloadMode()` (`SYS_CMD`), lockable with `setDownloadLock(true)`. Entering it clears `HOLD_CFG`, stops the watchdog, I2C sleep and timer, and returns GPIOs and rails to defaults.
 - LED (`PWR_CFG` bit 4, `setLedEnLevel()`): one flash on reset; 500 ms blink in download mode; 200 ms blink when button reset is disabled and a GPIO IRQ is enabled; 100 ms blink when double-click off is disabled and a GPIO IRQ is enabled.
-- None of the sources read gives press durations for power-on; treat any "hold for N seconds" figure as unverified.
+- The sources give no press duration for power-on, so treat any "hold for N seconds" figure as unverified.
 
 ### Battery, charging, power source
 
@@ -126,12 +128,12 @@ The side button is `PWR_BTN` on the PMIC, not an ESP32 GPIO.
 
 ### Shutdown, timer, wake
 
-- `shutdown()` writes `SYS_CMD` 0x0C = 0xA1 and drops to L0. Rails and GPIOs whose `HOLD_CFG` (0x07) bit is set keep their state: bit 6 5VIN/OUT, bit 5 LDO, bits 4:0 GPIO4..0 (`ldoSetPowerHold`, `boostSetPowerHold`, `gpioSetPowerHold`). `HOLD_CFG` is cleared by download mode and by every reset.
-- Timer: `timerSet(seconds, action)` with `STOP`, `FLAG`, `REBOOT`, `POWERON`, `POWEROFF`; `timerClear()`. POWERON also works from the powered-off state. The timer is cleared by power-off.
+- `shutdown()` writes `SYS_CMD` 0x0C = 0xA1 and drops to L0. Rails and GPIOs whose `HOLD_CFG` (0x07) bit is set keep their state: bit 6 5VIN/OUT, bit 5 LDO, bits 4:0 GPIO4..0 (`ldoSetPowerHold`, `boostSetPowerHold`, `gpioSetPowerHold`). Download mode and every reset clear `HOLD_CFG`.
+- Timer: `timerSet(seconds, action)` with `STOP`, `FLAG`, `REBOOT`, `POWERON`, `POWEROFF`; `timerClear()`. POWERON also works from the powered-off state. Power-off clears the timer.
 - Wake sources are flagged in `WAKE_SRC` 0x05 (clear with `clearWakeSource()`). GPIO wake: `gpioSetWakeEnable(pin, true)`, `gpioSetWakeEdge(pin, edge)`; GPIO0/GPIO2 are mutually exclusive as wake pins, so are GPIO3/GPIO4.
 - Motion wake from shutdown: keep the IMU alive, then shut down: `setLdoEnable(true); ldoSetPowerHold(true); setLedEnLevel(true); shutdown();` IMU INT1 on PYG4 wakes the PMIC.
 - Motion wake of a deep-sleeping ESP32: PYG4 (IMU INT1 in) to PYG1 as IRQ output to ESP32 GPIO 13. Configure PYG4 input with pull-up, PYG1 output push-pull with `FUNC = IRQ`, unmask only the GPIO4 IRQ, then `esp_sleep_enable_ext0_wakeup(GPIO_NUM_13, 0); rtc_gpio_pullup_en(GPIO_NUM_13); esp_deep_sleep_start();`.
-- I2C idle sleep: `I2C_CFG` 0x09 bits 3:0 `SLP_TO`, 0 = off (`setI2cSleepTime()`). The first transaction after sleep fails and wakes the chip; retry. Ineffective while PWM is enabled or in download mode. M5GFX and M5Unified write `I2C_CFG = 0x00`.
+- I2C idle sleep: `I2C_CFG` 0x09 bits 3:0 `SLP_TO`, 0 = off (`setI2cSleepTime()`). The first transaction after sleep fails and wakes the chip, so retry it. Sleep has no effect while PWM is enabled or in download mode. M5GFX and M5Unified write `I2C_CFG = 0x00`.
 - Watchdog: `WDT_CNT` 0x0A counts down in seconds, 0 = disabled (default since firmware 5); feed by writing 0xA5 to `WDT_KEY` 0x0B (`wdtSet`, `wdtFeed`).
 
 ### PMIC GPIOs (PYG0..4)
@@ -144,7 +146,7 @@ The side button is `PWR_BTN` on the PMIC, not an ESP32 GPIO.
 | PYG3 | speaker amp enable, AW8737 pulse | PWM0; wake (exclusive with PYG4) |
 | PYG4 | IMU INT1 input | PWM1 |
 
-GPIO registers: `MODE` 0x10, `OUT` 0x11, `IN` 0x12, `DRV` 0x13 (default 0x1F = all open-drain; 0 = push-pull), `PUPD` 0x14/0x15, `FUNC` 0x16/0x17 (00 GPIO, 01 IRQ, 11 special). Outputs only take effect with `FUNC = 00`. PWM frequency is shared by both channels (0x34), duty 0x30, 12 bit.
+GPIO registers: `MODE` 0x10, `OUT` 0x11, `IN` 0x12, `DRV` 0x13 (default 0x1F = all open-drain; 0 = push-pull), `PUPD` 0x14/0x15, `FUNC` 0x16/0x17 (00 GPIO, 01 IRQ, 11 special). Outputs only take effect with `FUNC = 00`. Both PWM channels share one frequency (0x34); the duty register is 0x30, 12 bit.
 
 ### Register map
 

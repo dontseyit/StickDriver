@@ -6,7 +6,7 @@ namespace sd {
 
 namespace {
 constexpr float kMinBeepMs = 14.0f;   // below this a beep reads as a click
-constexpr float kMaxBeepMs = 180.0f;  // above it, it stops reading as a pulse
+constexpr float kMaxBeepMs = 180.0f;  // above this it stops reading as a pulse
 }
 
 // -----------------------------------------------------------------------------
@@ -39,13 +39,13 @@ ToneCue ToneMap::map(float signedDeg, bool directional) {
 
     ToneCue cue;
     cue.progress = p;
-    // Geometric interpolation in both pitch and rate: the ear hears ratios, so
-    // a geometric sweep is the one that sounds evenly paced.
+    // Interpolate pitch and rate geometrically. The ear hears ratios, so a
+    // geometric sweep sounds evenly paced.
     cue.frequency = _c.fMin * std::pow(_c.fMax / _c.fMin, p);
 
     if (_onTarget) {
-        // On target. One unbroken tone at the top of the range, and it stays
-        // put while you tighten the bolt.
+        // On target, play one unbroken tone at the top of the range. It holds
+        // steady while the user tightens the bolt.
         cue.continuous = true;
         cue.onTarget   = true;
         cue.frequency  = _c.fMax;
@@ -67,7 +67,7 @@ ToneCue ToneMap::map(float signedDeg, bool directional) {
         float gap = period * 0.16f;
         if (on < kMinBeepMs) on = kMinBeepMs;
         if (gap < kMinBeepMs * 0.6f) gap = kMinBeepMs * 0.6f;
-        // Never let the pair overrun its period.
+        // Scale the pair down to fit inside 85% of its period.
         const float budget = period * 0.85f;
         if (on * 2.0f + gap > budget) {
             const float scale = budget / (on * 2.0f + gap);
@@ -77,8 +77,7 @@ ToneCue ToneMap::map(float signedDeg, bool directional) {
         cue.onMs  = static_cast<uint16_t>(on);
         cue.gapMs = static_cast<uint16_t>(gap);
     } else {
-        // A short blip with plenty of silence after it reads as calmer, and as
-        // more precise, than a long tone filling most of the period.
+        // One short beep, with silence for most of the period.
         float on = period * 0.30f;
         if (on < kMinBeepMs) on = kMinBeepMs;
         if (on > kMaxBeepMs) on = kMaxBeepMs;
@@ -111,7 +110,7 @@ ToneScheduler::Action ToneScheduler::update(const ToneCue& cue, uint32_t nowMs) 
     }
 
     if (cue.continuous) {
-        // Retrigger only on entry or once the pitch has drifted audibly.
+        // Retrigger only on entry or after the pitch moves more than 2%.
         // Restarting an unbroken tone every frame would click at frame rate.
         const bool drift = std::fabs(cue.frequency - _lastFreq) > _lastFreq * 0.02f;
         if (!_continuous || drift) {
@@ -126,8 +125,8 @@ ToneScheduler::Action ToneScheduler::update(const ToneCue& cue, uint32_t nowMs) 
         return a;
     }
 
-    // Leaving a continuous tone: cut it before the pulse pattern restarts, so
-    // the transition is heard as a break rather than a slur.
+    // When leaving a continuous tone, stop it before the pulse pattern
+    // restarts. The transition then sounds as a clear break.
     if (_continuous) {
         _continuous = false;
         _sounding   = false;

@@ -27,8 +27,7 @@ GyroCalibration GyroCal::result() const {
     const float n = static_cast<float>(_n);
     out.bias      = _sum / n;
 
-    // Worst axis, not the average of the three: the drift bound has to hold
-    // whichever axis the user ends up rotating about.
+    // Use the worst axis, so the drift bound holds for any rotation axis.
     float worst = 0.0f;
     for (int i = 0; i < 3; ++i) {
         const float mean = out.bias[i];
@@ -67,9 +66,9 @@ void RotationGauge::zero(const Vec3& accelG) {
 float RotationGauge::signedRate(const Vec3& accelG, const Vec3& gyroDps) const {
     switch (_mode) {
         case RotAxis::Vertical:
-            // Signed so a clockwise turn seen from above is positive. The
-            // convention lives in Vec3.h alone, so the two RF apps and this one
-            // cannot drift apart on it.
+            // A clockwise turn seen from above is positive. Vec3.h alone
+            // defines this convention, so the two RF apps and this one share
+            // it.
             return yawRateFrom(gyroDps, accelG);
         case RotAxis::X: return gyroDps.x;
         case RotAxis::Y: return gyroDps.y;
@@ -85,18 +84,18 @@ void RotationGauge::update(const Vec3& accelG, const Vec3& gyroDps, float dt) {
 
     const Vec3 g = gyroDps - _cal.bias;
 
-    // Auto picks its axis from the first motion worth calling motion, then
-    // holds it. Re-picking every sample would let a wobble part-way through a
-    // turn switch axes and silently restart the measurement.
+    // Auto locks to the axis of the first motion above kMoveDps and keeps it.
+    // Re-picking every sample would let a wobble mid-turn switch axes and
+    // silently restart the measurement.
     if (_mode == RotAxis::Auto && _locked < 0 && !isStationary(g, kMoveDps)) {
         _locked = g.dominantAxis();
     }
 
     _rate = signedRate(accelG, g);
 
-    // The zero-rate update. Below the threshold this is a device being held,
-    // not turned, and integrating its bias for the minutes that lasts is how an
-    // honest gauge turns into a drifting one.
+    // Below kMoveDps the device is being held still, so the rate is zeroed and
+    // nothing is integrated. Integrating the residual bias for minutes would
+    // make the reading drift.
     _moving = !isStationary(g, kMoveDps);
     if (!_moving) {
         _rate = 0.0f;
@@ -114,8 +113,8 @@ float RotationGauge::gravityDeg(const Vec3& accelG) const {
 
 bool RotationGauge::gravityCanSee(const Vec3& accelG) const {
     // Gravity tracks a rotation only to the extent the axis is perpendicular to
-    // it. Spinning about the vertical moves it not at all, so the check is
-    // withheld rather than reported as agreement at zero.
+    // it. A spin about the vertical does not move it, so return false instead
+    // of reporting agreement at zero.
     Vec3 axis;
     switch (_mode) {
         case RotAxis::Vertical: return false;
@@ -128,8 +127,8 @@ bool RotationGauge::gravityCanSee(const Vec3& accelG) const {
             axis[_locked] = 1.0f;
             break;
     }
-    // cos of the angle between the rotation axis and up. Near 1 means the two
-    // are parallel and gravity is blind.
+    // cos of the angle between the rotation axis and up. Near 1, the two are
+    // parallel and gravity cannot see the rotation.
     const float alignment = std::fabs(axis.dot(accelG.normalized()));
     return alignment < 0.5f;  // axis at least 60 degrees off vertical
 }

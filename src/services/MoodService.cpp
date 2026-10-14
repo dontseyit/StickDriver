@@ -4,8 +4,7 @@
 
 namespace sd {
 
-// From boot rather than from zero: idleSec() is asked before the first press,
-// and a device that has just started has not been idle since the epoch.
+// idleSec() counts from begin() until the first press.
 void MoodService::begin() { _lastInputMs = millis(); }
 
 void MoodService::noteInput(const InputEvent& ev) {
