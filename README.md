@@ -4,7 +4,7 @@ StickDriver is a versatile firmware base for the **M5Stack StickS3** that provi
 
 The app registry allows further app development using the framework. Settings for each app are stored in NVS, and the base builds the HELP pages from what each app declares.
 
-Apps are still being added; today it ships with the app launcher; the console, the system app and a digital level called LEVEL, as well as a game called DIVERS.
+Apps are still being added; today it ships with the app launcher; the console, the system app, a digital level called LEVEL and a notepad called NOTES, as well as a game called DIVERS.
 
 ## Hardware
 
@@ -42,6 +42,9 @@ and a QR code that joins your phone to it.
 The front page reports the battery, the die temperatures and free memory, and
 links to the pages other apps register. Anyone who joins with the key can read
 them. The network exists only while CONSOLE is open.
+
+NOTES registers the `/notes` page. Type a note there on your phone, then open
+NOTES on the stick to read it or show it full screen.
 
 ## GAMES
 

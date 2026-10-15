@@ -17,6 +17,8 @@ src/apps/games/GamesApp.cpp
 src/apps/level/LevelApp.cpp
 src/apps/level/LevelApp.h
 src/apps/level/LevelDraw.cpp
+src/apps/notes/NotesApp.cpp
+src/apps/notes/NotesPages.cpp
 src/core/App.h
 src/core/AppManager.cpp
 src/core/AppManager.h
@@ -71,6 +73,8 @@ src/services/MicService.cpp
 src/services/MicService.h
 src/services/MoodService.cpp
 src/services/MoodService.h
+src/services/NoteStore.cpp
+src/services/NoteStore.h
 src/services/PortService.cpp
 src/services/PortService.h
 src/services/PowerService.cpp
@@ -106,6 +110,7 @@ test/test_contrast/test_main.cpp
 test/test_divers/test_main.cpp
 test/test_inclinometer/test_main.cpp
 test/test_listwindow/test_main.cpp
+test/test_notes/test_main.cpp
 test/test_registry/test_main.cpp
 test/test_rotation/test_main.cpp
 test/test_screentilt/test_main.cpp

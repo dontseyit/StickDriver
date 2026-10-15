@@ -141,35 +141,36 @@ A feature with more to show than the 240×135 panel holds can add a web page
 beside its own code. CONSOLE serves it with no edit:
 
 ```cpp
-void ridesPage(Page& p) {
+void notesPage(Page& p) {
     p.open();                       // the document and the shared stylesheet
-    p.out().put("<h1>RIDES</h1>");  // the heading is yours, so it can be dynamic
+    p.out().put("<h1>NOTES</h1>");  // the heading is yours, so it can be dynamic
 }
 
-constexpr PageInfo kRidesPage{
-    .path   = "/rides",
+constexpr PageInfo kNotesPage{
+    .path   = "/notes",
     .method = Method::Get,
-    .title  = "RIDES",                          // the browser tab
-    .nav    = "the rides it has recorded",      // its button on the front page
-    .note   = kRidesNote,                       // what it says about itself
-    .css    = kRidesCss,                        // rules only this page needs
-    .fn     = ridesPage,
+    .title  = "NOTES",                          // the browser tab
+    .nav    = "the notes it is holding",        // its button on the front page
+    .note   = kNotesNote,                       // what it says about itself
+    .css    = kNotesCss,                        // rules only this page needs
+    .fn     = notesPage,
 };
 
-SD_REGISTER_PAGE(RidesPage, kRidesPage)
+SD_REGISTER_PAGE(NotesPage, kNotesPage)
 ```
 
-Deleting the file removes the route, the button and the footer link. Follow
-four rules:
+`src/apps/notes/NotesPages.cpp` is the complete page, with a form and two POST
+targets. Deleting the file removes the route, the button and the footer link.
+Follow four rules:
 
 1. **Use the feature's own path for everything it owns**, such as `/notes` with
    `/notes/add` and `/notes/del` under it. The root belongs to the base's front
    page, `web/IndexPage.cpp`. The captive portal redirects every request there.
 2. **Set `nav` only for a page a person navigates to.** A POST target, a CSV or
    a PNG leaves `nav` null; link to it from the page above.
-3. **Get the data from a service, never from the app.** The app writes to a
-   service and the page reads from it. Only one app
-   runs at a time, so a page cannot query the app.
+3. **Share data through a service, never through the app.** NOTES reads
+   `services/NoteStore.h`, and its pages write to it. Only one app runs at a
+   time, so a page cannot query the app.
 4. **Use `css` for rules only this page needs.** Put a rule that two pages need
    in the shared frame in `web/Console.cpp`.
 
