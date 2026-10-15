@@ -8,10 +8,12 @@ docs/theme.md
 docs/writing-apps.md
 partitions_screwdriver.csv
 platformio.ini
+src/apps/AudioFolder.cpp
 src/apps/FolderApp.h
 src/apps/HelpApp.cpp
 src/apps/LauncherApp.cpp
 src/apps/SystemInfoApp.cpp
+src/apps/audio/AnalyserApp.cpp
 src/apps/games/DiversApp.cpp
 src/apps/games/GamesApp.cpp
 src/apps/level/LevelApp.cpp
@@ -52,6 +54,8 @@ src/mathx/RadioPrint.h
 src/mathx/Rotation.cpp
 src/mathx/Rotation.h
 src/mathx/ScreenTilt.h
+src/mathx/Spectrum.cpp
+src/mathx/Spectrum.h
 src/mathx/Thermal.cpp
 src/mathx/Thermal.h
 src/mathx/ToneMap.cpp
@@ -114,6 +118,7 @@ test/test_notes/test_main.cpp
 test/test_registry/test_main.cpp
 test/test_rotation/test_main.cpp
 test/test_screentilt/test_main.cpp
+test/test_spectrum/test_main.cpp
 test/test_thermal/test_main.cpp
 test/test_web/test_main.cpp
 test/test_words/test_main.cpp
