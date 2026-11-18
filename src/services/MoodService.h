@@ -26,6 +26,7 @@ public:
     void noteUse() {}
     void noteAppStart(const char* id, const char* title) { (void)id; (void)title; }
     void noteAppStop() {}
+    void holdSaves(bool on) { (void)on; }
 
     /// Seconds since the last input. The panel's dim timer reads this.
     uint32_t idleSec() const;

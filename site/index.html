@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>StickDriver</title>
+<meta name="description" content="Firmware for the M5Stack StickS3: a spirit level, a sound analyser, a notepad and a game, on a base any new tool can build on.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Mono:wght@400;500&family=Atkinson+Hyperlegible+Next:ital,wght@0,400;0,700;1,400&display=swap">
+<link rel="stylesheet" href="site.css">
+</head>
+<body data-page="index.html">
+<div class="shell">
+  <aside id="nav"></aside>
+  <main>
+    <article>
+      <h1>Small tools for the M5Stack StickS3</h1>
+      <p class="intro">StickDriver is firmware for the StickS3, an ESP32-S3 stick with a 1.14-inch screen, two buttons, an IMU and a microphone. It runs one tool at a time from a launcher.</p>
+      <p>The base starts the hardware and shares it between apps. A new tool draws its screen and answers two buttons, and the base does the rest.</p>
+      <div class="hero">
+        <p class="dim small">Try the launcher here. Press <kbd>B</kbd> to move and <kbd>A</kbd> to open, and hold <kbd>B</kbd> to go back.</p>
+        <div class="stage" id="stick" tabindex="0" aria-label="StickS3 drawing. Press A or B.">
+          <div class="stick">
+            <div class="glass" aria-hidden="true"></div>
+            <button class="btn btn-a" data-btn="A" aria-label="Button A">A</button>
+            <button class="btn btn-b" data-btn="B" aria-label="Button B"><span>B</span></button>
+          </div>
+        </div>
+      </div>
+
+      <h2>The apps</h2>
+      <p class="dim">The project is in development. These apps are published today, and more are on the way. Each line quotes the app's own description, and each screen is redrawn from its draw code.</p>
+      <ul class="apps">
+        <li>
+          <div class="screen"><img src="screens/console.svg" width="240" height="135" alt=""></div>
+          <div>
+            <h3><span class="px" data-word="CONSOLE" data-font="2" data-scale="1" data-col="text" aria-hidden="true"></span><span class="sr">CONSOLE</span></h3>
+            <span class="sub">this device, on a phone</span>
+            <p>Raises its own WiFi network and serves this device to a phone: the numbers it reads, and a page per feature.</p>
+            <p><a href="console.html">Read the CONSOLE page</a></p>
+          </div>
+        </li>
+        <li>
+          <div class="screen"><img src="screens/games.svg" width="240" height="135" alt=""></div>
+          <div>
+            <h3><span class="px" data-word="GAMES" data-font="2" data-scale="1" data-col="text" aria-hidden="true"></span><span class="sr">GAMES</span></h3>
+            <span class="sub">tiny little games</span>
+            <p>The list of games. Each is still an app of its own. Today it holds DIVERS, a formation shooter in the style of Galaxian (1979).</p>
+            <p><a href="games.html">Read the GAMES page</a></p>
+          </div>
+        </li>
+        <li>
+          <div class="screen"><img src="screens/level.svg" width="240" height="135" alt=""></div>
+          <div>
+            <h3><span class="px" data-word="LEVEL" data-font="2" data-scale="1" data-col="text" aria-hidden="true"></span><span class="sr">LEVEL</span></h3>
+            <span class="sub">inclinometer + protractor</span>
+            <p>Two-axis tilt, a protractor for the angle between two faces, and a gyro gauge for turns gravity cannot see.</p>
+            <p><a href="level.html">Read the LEVEL page</a></p>
+          </div>
+        </li>
+        <li>
+          <div class="screen"><img src="screens/analyser.svg" width="240" height="135" alt=""></div>
+          <div>
+            <h3><span class="px" data-word="AUDIO" data-font="2" data-scale="1" data-col="text" aria-hidden="true"></span><span class="sr">AUDIO</span></h3>
+            <span class="sub">sound tools</span>
+            <p>The sound tools, in one list. Today it holds ANALYSER: live audio spectrum, waterfall and weighted level.</p>
+            <p><a href="audio.html">Read the AUDIO page</a></p>
+          </div>
+        </li>
+        <li>
+          <div class="screen"><img src="screens/notes.svg" width="240" height="135" alt=""></div>
+          <div>
+            <h3><span class="px" data-word="NOTES" data-font="2" data-scale="1" data-col="text" aria-hidden="true"></span><span class="sr">NOTES</span></h3>
+            <span class="sub">read what you wrote</span>
+            <p>The notes this device is holding, to read on the panel or hold up for somebody across a room. Writing them is CONSOLE's job.</p>
+            <p><a href="notes.html">Read the NOTES page</a></p>
+          </div>
+        </li>
+        <li>
+          <div class="screen"><img src="screens/system.svg" width="240" height="135" alt=""></div>
+          <div>
+            <h3><span class="px" data-word="SYSTEM" data-font="2" data-scale="1" data-col="text" aria-hidden="true"></span><span class="sr">SYSTEM</span></h3>
+            <span class="sub">board vitals</span>
+            <p>Board vitals, the dies as read, SCREEN for the panel, SETTINGS for the rest.</p>
+            <p><a href="system.html">Read the SYSTEM page</a></p>
+          </div>
+        </li>
+        <li>
+          <div class="screen"><img src="screens/help.svg" width="240" height="135" alt=""></div>
+          <div>
+            <h3><span class="px" data-word="HELP" data-font="2" data-scale="1" data-col="text" aria-hidden="true"></span><span class="sr">HELP</span></h3>
+            <span class="sub">what each tool is for</span>
+            <p>A page per tool: what it is, how it is driven, and what will catch you out.</p>
+            <p><a href="help.html">Read the HELP page</a></p>
+          </div>
+        </li>
+      </ul>
+
+      <h2 id="build">Build and flash</h2>
+      <p>Install <a href="https://platformio.org/install/cli">PlatformIO</a>, connect the stick over USB-C, then run:</p>
+      <pre>pio run -e sticks3 -t upload   <span class="c"># build and flash</span>
+pio device monitor             <span class="c"># the serial log, 115200 baud</span>
+pio test -e native             <span class="c"># the hardware-free maths, on your laptop</span></pre>
+      <p>Press B to move through the launcher and A to open an app. Hold B in any app to come back.</p>
+
+      <h2 id="write">Write an app</h2>
+      <p>An app is one directory under <code>src/apps/</code>, and adding it changes no other file. It declares the hardware it needs, and the base powers that hardware up while the app runs.</p>
+      <pre>class MyApp : public sd::App { <span class="c">/* onStart, onEvent, onTick, onDraw */</span> };
+
+const sd::AppInfo kInfo{ .id = "mine", .title = "MINE", .needs = sd::caps(sd::Cap::Imu) };
+SD_REGISTER_APP(MyApp, kInfo)</pre>
+      <p>Build, and MINE appears in the launcher. <a href="https://github.com/dontseyit/stickdriver/blob/main/docs/writing-apps.md">Writing apps</a> covers the rest.</p>
+    </article>
+    <footer class="hints" id="hints"></footer>
+  </main>
+</div>
+<script src="fonts.js"></script>
+<script src="screen.js"></script>
+<script src="site.js"></script>
+</body>
+</html>

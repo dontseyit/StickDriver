@@ -1,0 +1,1018 @@
+// Redraws StickDriver screens from the firmware's draw code, as SVG. Colours pass through RGB565 as the panel shows them. Needs fonts.js
+// loaded first. Font 0 is Font0, 2 is Font2, and 12, 18 and 24 are FreeSansBold
+// at that size. tools/make_site_screens.mjs loads those as FONT_GFX; without
+// them the browser stands in.
+
+const T = {
+  bg: '#0A0C10', surface: '#161A22', line: '#2A313D', text: '#E6EDF3',
+  dim: '#7D8590', faint: '#4A525E', amber: '#FFB300', cyan: '#39C5CF',
+  ok: '#3FB950', warn: '#D29922', err: '#F85149',
+  blue: '#5A9CFF',
+};
+
+/** Rounds a colour to RGB565 and back, as the ST7789 receives it. */
+function q565(hex) {
+  const n = parseInt(hex.slice(1), 16);
+  const r = (n >> 16) & 0xf8, g = (n >> 8) & 0xfc, b = n & 0xf8;
+  return '#' + ((r | r >> 5) << 16 | (g | g >> 6) << 8 | (b | b >> 5)).toString(16).padStart(6, '0');
+}
+
+/** Picks kText or kBg for text on a fill, like mathx/Contrast.h. */
+function readableOn(hex) {
+  const n = parseInt(hex.slice(1), 16);
+  const lum = 0.2126 * ((n >> 16) & 255) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255);
+  return lum > 140 ? T.bg : T.text;
+}
+
+class Scr {
+  /** Draws a w x h panel through `ctx`, which needs fillStyle and fillRect. */
+  constructor(ctx, w, h) {
+    this.c = ctx;
+    this.w = w; this.h = h;
+  }
+  rect(x, y, w, h, col) { this.c.fillStyle = q565(col); this.c.fillRect(x, y, w, h); }
+  px(x, y, col) { this.rect(x, y, 1, 1, col); }
+  hline(x, y, w, col) { this.rect(x, y, w, 1, col); }
+  vline(x, y, h, col) { this.rect(x, y, 1, h, col); }
+  clear() { this.rect(0, 0, this.w, this.h, T.bg); }
+  frame(x, y, w, h, col) {
+    this.hline(x, y, w, col); this.hline(x, y + h - 1, w, col);
+    this.vline(x, y, h, col); this.vline(x + w - 1, y, h, col);
+  }
+  fillCircle(cx, cy, r, col) {
+    for (let dy = -r; dy <= r; dy++) {
+      const dx = Math.floor(Math.sqrt(r * r - dy * dy) + 0.5);
+      this.hline(cx - dx, cy + dy, dx * 2 + 1, col);
+    }
+  }
+  circle(cx, cy, r, col) {
+    let x = r, y = 0, e = 1 - r;
+    while (x >= y) {
+      for (const [a, b] of [[x, y], [y, x], [-y, x], [-x, y], [-x, -y], [-y, -x], [y, -x], [x, -y]])
+        this.px(cx + a, cy + b, col);
+      y++;
+      if (e < 0) e += 2 * y + 1; else { x--; e += 2 * (y - x) + 1; }
+    }
+  }
+  roundRect(x, y, w, h, r, col) {
+    for (let i = 0; i < h; i++) {
+      const d = i < r ? r - i : i >= h - r ? i - (h - r - 1) : 0;
+      const inset = d ? r - Math.floor(Math.sqrt(r * r - d * d) + 0.5) : 0;
+      this.hline(x + inset, y + i, w - inset * 2, col);
+    }
+  }
+  bitmap(x, y, rows, w, col) {
+    rows.forEach((bits, r) => {
+      for (let i = 0; i < w; i++) if (bits & (0x80 >> i)) this.px(x + i, y + r, col);
+    });
+  }
+
+  width(str, font) {
+    if (font === 0) return str.length * 6;
+    if (font === 2) return [...str].reduce((s, ch) => s + glyph2(ch)[0], 0);
+    const gfx = gfxFont(font);
+    if (gfx) return [...str].reduce((s, ch) => s + glyphGfx(gfx, ch)[3], 0);
+    const m = document.createElement('canvas').getContext('2d');
+    m.font = bigFont(font);
+    return Math.round(m.measureText(str).width);
+  }
+
+  /** Draws text with M5GFX datums: 'tl', 'ml', 'mc', 'mr'. */
+  text(x, y, str, col, font = 0, datum = 'ml') {
+    str = String(str);
+    const w = this.width(str, font);
+    const h = font === 0 ? 8 : font === 2 ? 16 : null;
+    if (datum[1] === 'c') x -= w >> 1;
+    if (datum[1] === 'r') x -= w;
+    if (h === null) {
+      const gfx = gfxFont(font);
+      return gfx ? this.gfxText(x, y, str, col, gfx, datum) : this.bigText(x, y, str, col, font, datum);
+    }
+    if (datum[0] === 'm') y -= h >> 1;
+    for (const ch of str) {
+      if (font === 0) {
+        const cols = FONT0[(ch.charCodeAt(0) - 32)] || FONT0[31];
+        cols.forEach((bits, cx) => {
+          for (let r = 0; r < 8; r++) if (bits & (1 << r)) this.px(x + cx, y + r, col);
+        });
+        x += 6;
+      } else {
+        const [gw, bitsW, rows] = glyph2(ch);
+        rows.forEach((bits, r) => {
+          for (let i = 0; i < gw; i++) if (bits & (1 << (bitsW - 1 - i))) this.px(x + i, y + r, col);
+        });
+        x += gw;
+      }
+    }
+  }
+
+  /** Draws Font0 at an integer scale, centred on (x, y), as setTextSize does. */
+  textScaled(x, y, str, col, k) {
+    x -= (str.length * 6 - 1) * k >> 1;
+    y -= 4 * k;
+    for (const ch of str) {
+      FONT0[ch.charCodeAt(0) - 32].forEach((bits, cx) => {
+        for (let r = 0; r < 8; r++) if (bits & (1 << r)) this.rect(x + cx * k, y + r * k, k, k, col);
+      });
+      x += 6 * k;
+    }
+  }
+
+  /** Draws a GFX font with the metrics LovyanGFX takes from it. */
+  gfxText(x, y, str, col, f, datum) {
+    if (datum[0] === 'm') y -= f.height >> 1;
+    for (const ch of str) {
+      const [off, w, h, adv, xo, yo] = glyphGfx(f, ch);
+      for (let i = 0; i < w * h; i++)
+        if (f.bits[off + (i >> 3)] & (0x80 >> (i & 7))) this.px(x + xo + i % w, y + f.baseline + yo + (i / w | 0), col);
+      x += adv;
+    }
+  }
+
+  /** Stands in for FreeSansBold in the browser: draws with the browser, then drops the anti-aliasing. */
+  bigText(x, y, str, col, font, datum) {
+    const tmp = document.createElement('canvas');
+    tmp.width = this.w; tmp.height = this.h;
+    const t = tmp.getContext('2d');
+    t.font = bigFont(font);
+    t.textBaseline = datum[0] === 'm' ? 'middle' : 'top';
+    t.fillStyle = '#fff';
+    t.fillText(str, x, y + 1);
+    const img = t.getImageData(0, 0, this.w, this.h).data;
+    for (let i = 3; i < img.length; i += 4)
+      if (img[i] > 110) this.px((i >> 2) % this.w, Math.floor((i >> 2) / this.w), col);
+  }
+}
+
+function gfxFont(pt) {
+  return typeof FONT_GFX !== 'undefined' ? FONT_GFX[pt] : undefined;
+}
+
+function glyphGfx(f, ch) {
+  return f.glyphs[ch.charCodeAt(0) - f.first] || f.glyphs[0];
+}
+
+function glyph2(ch) {
+  const c = ch.charCodeAt(0);
+  return FONT2[(c >= 32 && c < 128 ? c : 63) - 32];
+}
+// GFX fonts are converted at 141 dpi, so 12 pt is about 24 px to the em.
+function bigFont(pt) { return `bold ${Math.round(pt * 141 / 72)}px Arimo, "Liberation Sans", Arial, Helvetica, sans-serif`; }
+
+// -- chrome, from ui/Widgets.cpp ---------------------------------------------
+
+function statusBar(s, title, accent, badge, badgeCol, batt = 78) {
+  s.rect(0, 0, s.w, 14, T.surface);
+  s.hline(0, 14, s.w, accent);
+  s.text(4, 7, title, T.amber);
+  let right = s.w - 3;
+  const bx = right - 18, by = 3;
+  s.frame(bx, by, 18, 8, T.dim);
+  s.vline(bx + 18, by + 2, 4, T.dim);
+  s.rect(bx + 2, by + 2, Math.floor(14 * batt / 100), 4, T.dim);
+  right = bx - 5;
+  if (badge) {
+    const tw = badge.length * 6;
+    s.roundRect(right - tw - 5, 2, tw + 6, 10, 2, badgeCol);
+    s.text(right - tw - 2, 7, badge, readableOn(badgeCol));
+  }
+}
+
+function footer(s, a, b) {
+  const y = s.h - 12;
+  s.hline(0, y, s.w, T.line);
+  if (a) s.text(4, y + 7, a, T.dim);
+  if (b) s.text(s.w - 4, y + 7, b, T.dim, 0, 'mr');
+}
+
+function listMenu(s, top, bot, items, sel, accent) {
+  const visible = Math.floor((bot - top) / 26);
+  const first = Math.max(0, sel - visible + 1);
+  for (let row = 0; row < visible && first + row < items.length; row++) {
+    const it = items[first + row], y = top + row * 26, on = first + row === sel;
+    if (on) {
+      s.roundRect(2, y + 1, s.w - 4, 24, 3, T.surface);
+      s.rect(2, y + 1, 3, 24, it.accent || accent);
+    }
+    s.text(10, y + (it.sub ? 9 : 13), it.title, on ? T.text : T.dim, 2);
+    if (it.sub) s.text(10, y + 19, it.sub, on ? T.dim : T.faint);
+  }
+  if (items.length > visible) {
+    const trackH = bot - top - 4, barH = Math.max(6, trackH * visible / items.length | 0);
+    s.rect(s.w - 3, top + 2, 1, trackH, T.line);
+    s.rect(s.w - 4, top + 2 + (trackH * first / items.length | 0), 3, barH, accent);
+  }
+}
+
+// -- apps, in launcher order (AppInfo.order) ---------------------------------
+
+const APPS = [
+  { id: 'console', title: 'CONSOLE', sub: 'this device, on a phone', accent: T.amber },
+  { id: 'games', title: 'GAMES', sub: 'tiny little games', accent: T.ok,
+    children: [{ id: 'divers', title: 'DIVERS', sub: 'tilt to fly', accent: T.cyan }] },
+  { id: 'level', title: 'LEVEL', sub: 'inclinometer + protractor', accent: T.cyan },
+  { id: 'audio', title: 'AUDIO', sub: 'sound tools', accent: T.warn,
+    children: [{ id: 'analyser', title: 'ANALYSER', sub: 'spectrum, waterfall, dBA', accent: T.cyan }] },
+  { id: 'notes', title: 'NOTES', sub: 'read what you wrote', accent: T.amber },
+  { id: 'system', title: 'SYSTEM', sub: 'board vitals', accent: T.cyan },
+  { id: 'help', title: 'HELP', sub: 'what each tool is for', accent: T.cyan },
+];
+
+// CONSOLE, from src/web/ConsoleApp.cpp onDraw. Paste the constant and the helper
+// above SCREENS, and the entry inside it.
+
+// The QR modules for the example network StickDriver with key EXAMPLE2, row by
+// row, 1 for dark. qr_matrix.cpp builds them with mathx/WifiQr and M5GFX's
+// encoder: WIFI:T:WPA;S:StickDriver;P:EXAMPLE2;; at ECC low, version 3.
+const CONSOLE_QR = [
+  '11111110110001100011101111111',
+  '10000010000001101110101000001',
+  '10111010100111111010101011101',
+  '10111010110100001100101011101',
+  '10111010111101110111001011101',
+  '10000010010010101101101000001',
+  '11111110101010101010101111111',
+  '00000000010101110100100000000',
+  '11110010100001100100010011101',
+  '10100100110000000101101010110',
+  '01111111100000101000101011110',
+  '11101100100111100010000001000',
+  '01001110110100010000100111100',
+  '11100001101101001111010000000',
+  '01100110110010101001001111111',
+  '10111100011011011010101001000',
+  '11000011110100010000110011101',
+  '01110101110011000111110000001',
+  '10111111111110010110100110000',
+  '00101001111010000101100100111',
+  '01100110101111000010111110111',
+  '00000000110011111010100010100',
+  '11111110011111001111101010010',
+  '10000010011000000010100010011',
+  '10111010000010100000111111000',
+  '10111010110110101011010101101',
+  '10111010100101000001000100101',
+  '10000010111100110010111011010',
+  '11111110101010100111110101110',
+];
+
+/**
+ * Draws a QR as M5GFX qrcode() does with margin on: a white w x w box, and the
+ * modules centred in it at w / size px, with at least four modules of margin.
+ */
+function qrBox(s, x, y, w, rows) {
+  const n = rows.length;
+  let t = Math.floor(w / n), off = (w - n * t) >> 1;
+  if (off < t * 4) { t = Math.floor((w - t * 8) / n); off = (w - n * t) >> 1; }
+  s.rect(x, y, w, w, '#FFFFFF');
+  rows.forEach((row, iy) => {
+    for (let ix = 0; ix < n; ix++) if (row[ix] === '1') s.rect(x + off + ix * t, y + off + iy * t, t, t, '#000000');
+  });
+}
+
+// SYSTEM and HELP redraws for site/screen.js.
+// Put `wrapped` beside the chrome helpers and the entries inside SCREENS.
+
+/**
+ * Draws Font0 text word-wrapped, like ui::drawWrapped, and returns the y below
+ * the last line. Font0 advances six pixels a glyph, so width is length * 6.
+ */
+function wrapped(s, x, y, w, maxY, lineH, text, col) {
+  const lines = [];
+  let line = '';
+  for (const word of text.split(' ').filter(Boolean)) {
+    const cand = line ? line + ' ' + word : word;
+    if (line && cand.length * 6 > w) { lines.push(line); line = word; } else line = cand;
+  }
+  if (line) lines.push(line);
+  for (const l of lines) {
+    if (y + lineH > maxY) return y + lineH;
+    s.text(x, y, l, col, 0, 'tl');
+    y += lineH;
+  }
+  return y;
+}
+
+// -- helpers: put these above `const SCREENS` in site/screen.js ---------------
+
+/** Draws a line with the Bresenham steps LovyanGFX drawLine takes. */
+function drawLine(s, x0, y0, x1, y1, col) {
+  const steep = Math.abs(y1 - y0) > Math.abs(x1 - x0);
+  if (steep) [x0, y0, x1, y1] = [y0, x0, y1, x1];
+  if (x0 > x1) [x0, y0, x1, y1] = [x1, y1, x0, y0];
+  const dx = x1 - x0, dy = Math.abs(y1 - y0), step = y0 < y1 ? 1 : -1;
+  let err = dx >> 1;
+  for (; x0 <= x1; x0++) {
+    if (steep) s.px(y0, x0, col); else s.px(x0, y0, col);
+    err -= dy;
+    if (err < 0) { err += dx; y0 += step; }
+  }
+}
+
+// DIVERS sprites and colours, from apps/games/DiversApp.cpp.
+const DV = {
+  drone: [0x24, 0x3c, 0x66, 0xff, 0xbd, 0xa5, 0x24],
+  escort: [0x18, 0x3c, 0x7e, 0xdb, 0xff, 0x66, 0xc3],
+  flag: [0x18, 0x3c, 0x7e, 0xff, 0xdb, 0xbd, 0x24],
+  ship: [0x18, 0x18, 0x3c, 0x3c, 0x7e, 0xff, 0xe7, 0x81],
+  pip: [0x20, 0x70, 0xf8],
+  capsule: [0x7c, 0x82, 0xba, 0xba, 0xba, 0x82, 0x7c],
+  purple: '#B08BFF',
+  // Two of the six shapes in mathx/Divers.h.
+  WEDGE: ['....FF....', '..RRRRRR..', '.PPPPPPPP.', 'BBBBBBBBBB', 'BBBBBBBBBB', '..........'],
+  TWIN: ['FF......FF', 'RRR....RRR', 'PPPP..PPPP', 'BBBB..BBBB', 'BBBB..BBBB', '..........'],
+};
+
+/** Draws one alien centred on (x, y), as drawAliens does. */
+function diversAlien(s, kind, x, y) {
+  const sprite = { F: DV.flag, R: DV.escort, P: DV.escort, B: DV.drone }[kind];
+  const col = { F: T.amber, R: T.err, P: DV.purple, B: T.blue }[kind];
+  s.bitmap(Math.trunc(x - 4), Math.trunc(y - 3.5), sprite, 8, col);
+}
+
+/** Draws the formation at a sway offset, leaving out the slots in `gone` ("row,col"). */
+function diversFormation(s, shape, sway, gone) {
+  shape.forEach((row, r) => [...row].forEach((k, c) => {
+    if (k !== '.' && !gone.includes(`${r},${c}`))
+      diversAlien(s, k, 7.5 + c * 12 + 6 + sway, 30 + r * 13);
+  }));
+}
+
+/** Draws the 24 stars `t` seconds after start, from onStart and stepStars. */
+function diversStars(s, t) {
+  for (let i = 0; i < 24; i++) {
+    const v = 10 + (i % 3) * 14;
+    let y = (i * 91 + 7) % 240 + v * t;
+    while (y >= 240) y -= 230;
+    s.px((i * 47 + 13) % 135, Math.trunc(y), v > 30 ? T.text : v > 18 ? T.dim : T.faint);
+  }
+}
+
+/** Draws the 10 px HUD: score, wave and one pip per life. */
+function diversHud(s, score, wave, lives) {
+  s.rect(0, 0, s.w, 10, T.bg);
+  s.hline(0, 10, s.w, T.line);
+  s.text(2, 5, String(score), T.text, 0, 'ml');
+  s.text(s.w >> 1, 5, `W${wave}`, T.cyan, 0, 'mc');
+  for (let i = 0; i < lives; i++) s.bitmap(s.w - 6 - i * 7, 2, DV.pip, 5, T.cyan);
+}
+
+// NOTES and ANALYSER redraws for public/site/screen.js.
+//
+// Part 1 holds data and helpers. Paste them above `const SCREENS`.
+// Part 2 holds SCREENS entries. `notes` and `analyser` replace the existing
+// entries; the rest are new.
+
+// -- part 1: data and helpers ------------------------------------------------
+
+
+/** Draws `str` in FontTr at text size `k`. Datums as Scr.text: 'tl', 'ml', 'mc', 'mr'. */
+function trText(s, x, y, str, col, k = 1, datum = 'tl') {
+  const chars = [...String(str)];
+  const w = chars.length * 8 * k;
+  if (datum[1] === 'c') x -= w >> 1;
+  if (datum[1] === 'r') x -= w;
+  if (datum[0] === 'm') y -= 8 * k;
+  for (const ch of chars) {
+    const hex = FONT_TR[ch.codePointAt(0)] || FONT_TR[63];
+    for (let r = 0; r < 16; r++) {
+      const bits = parseInt(hex.substr(r * 2, 2), 16);
+      for (let i = 0; i < 8; i++) if (bits & (0x80 >> i)) s.rect(x + i * k, y + r * k, k, k, col);
+    }
+    x += 8 * k;
+  }
+}
+
+/**
+ * Port of ui::drawWrapped for FontTr at size `k`. Returns the y below the last
+ * line and the index where drawing stopped. A null `col` measures only.
+ */
+function trWrap(s, x, y, w, maxY, lineH, text, col, k = 1) {
+  const width = (t) => [...t].length * 8 * k;
+  const put = (t) => { if (col) trText(s, x, y, t, col, k); };
+  let line = '', p = 0, lineStart = 0;
+  for (;;) {
+    while (text[p] === ' ') p++;
+    if (text[p] === '\n') {
+      if (y + lineH > maxY) return { end: y + lineH, stop: lineStart };
+      put(line); y += lineH; line = ''; p++; lineStart = p;
+      continue;
+    }
+    if (p >= text.length) break;
+    const from = p;
+    while (p < text.length && text[p] !== ' ' && text[p] !== '\n') p++;
+    const word = text.slice(from, p);
+    if (!line) {
+      lineStart = from;
+      if (width(word) > w) {
+        let fit = word.length - 1;
+        while (fit > 1 && width(word.slice(0, fit)) > w) fit--;
+        if (y + lineH > maxY) return { end: y + lineH, stop: lineStart };
+        put(word.slice(0, fit)); y += lineH; p = from + fit; lineStart = p;
+        continue;
+      }
+    }
+    const cand = line ? line + ' ' + word : word;
+    if (line && width(cand) > w) {
+      if (y + lineH > maxY) return { end: y + lineH, stop: lineStart };
+      put(line); y += lineH; line = word; lineStart = from;
+    } else line = cand;
+  }
+  if (line) {
+    if (y + lineH > maxY) return { end: y + lineH, stop: lineStart };
+    put(line); y += lineH;
+  }
+  return { end: y, stop: p };
+}
+
+/** listMenu with the title in FontTr, as NotesApp passes &ui::FontTr. */
+function trListMenu(s, top, bot, items, sel, accent) {
+  const visible = Math.floor((bot - top) / 26);
+  const first = Math.max(0, sel - visible + 1);
+  for (let row = 0; row < visible && first + row < items.length; row++) {
+    const it = items[first + row], y = top + row * 26, on = first + row === sel;
+    if (on) {
+      s.roundRect(2, y + 1, s.w - 4, 24, 3, T.surface);
+      s.rect(2, y + 1, 3, 24, accent);
+    }
+    trText(s, 10, y + (it.sub ? 9 : 13), it.title, on ? T.text : T.dim, 1, 'ml');
+    if (it.sub) s.text(10, y + 19, it.sub, on ? T.dim : T.faint);
+  }
+  if (items.length > visible) {
+    const trackH = bot - top - 4, barH = Math.max(6, trackH * visible / items.length | 0);
+    s.rect(s.w - 3, top + 2, 1, trackH, T.line);
+    s.rect(s.w - 4, top + 2 + (trackH * first / items.length | 0), 3, barH, accent);
+  }
+}
+
+// Example notes, newest first. The list row shows the first line and the size
+// in bytes, as NoteStore::describe writes them.
+const NOTES = [
+  'Gate code\n4417#',
+  'Shelf: 1840 x 320\nBoards 18 mm birch ply.\nSides 2 x 1840, top and base 2 x 284.\n' +
+    'Shelves 4 x 284 x 300, pins at 32 mm pitch.\nBack 6 mm ply in an 8 mm rebate.\n' +
+    'Fix to the studs at 400 mm centres, 4 plugs a side.\nEdge band the fronts only.',
+  'Kapı şifresi\n2580*',
+  'Ask about the I2C pull-ups\n4k7 on the board already. A second set on the sensor breakout makes 2k35.',
+];
+const noteBytes = (t) => encodeURIComponent(t).replace(/%../g, 'x').length;
+const noteRow = (t) => ({ title: t.split('\n')[0], sub: `${noteBytes(t)} bytes` });
+
+/** Start index of each page of `text` in the read view, as measurePages walks it. */
+function notePages(s, text) {
+  const starts = [];
+  let p = 0;
+  while (p < text.length && starts.length < 99) {
+    starts.push(p);
+    const { stop } = trWrap(s, 6, 18, s.w - 12, s.h - 14, 16, text.slice(p), null);
+    if (stop === 0) break;
+    p += stop;
+  }
+  return starts.length ? starts : [0];
+}
+
+// ANALYSER's log axis: the FFT bin each column reads, 1024 points at 16 kHz.
+const FFT_BIN_HZ = 16000 / 1024;
+function axisBin(x) {
+  const f = Math.pow(10, Math.log10(40) + Math.log10(200) * x / 239);
+  return Math.min(511, Math.max(3, Math.floor(f / FFT_BIN_HZ + 0.5)));
+}
+
+/** AnalyserApp::heat, black to blue, cyan, green, yellow and red, as hex. */
+function heat(v) {
+  const hex = (r, g, b) => '#' + ((r << 16) | (g << 8) | b).toString(16).padStart(6, '0');
+  if (v < 51) return hex(0, 0, v * 5);
+  if (v < 102) return hex(0, (v - 51) * 5, 255);
+  if (v < 153) return hex(0, 255, 255 - (v - 102) * 5);
+  if (v < 204) return hex((v - 153) * 5, 255, 0);
+  return hex(255, 255 - (v - 204) * 5, 0);
+}
+
+/** AnalyserApp::drawFreqAxis on the line at `y`. */
+function freqAxis(s, y) {
+  for (const [hz, label] of [[50, '50'], [100, '100'], [300, '300'], [1000, '1k'], [3000, '3k'], [8000, '8k']]) {
+    const x = Math.log10(hz / 40) / Math.log10(200) * (s.w - 1) | 0;
+    s.vline(x, y - 2, 2, T.line);
+    s.text(x > s.w - 12 ? s.w - 12 : x < 10 ? 10 : x, y + 4, label, T.faint, 0, 'mc');
+  }
+}
+
+/**
+ * Invented waterfall data in dBFS for bin `b`, `row` frames ago: a steady
+ * 120 Hz hum, a tone drifting from 1200 Hz down to 900 Hz, and a 3.15 kHz
+ * whine that comes and goes. The noise is a fixed hash, so every run matches.
+ */
+function fallDb(row, b) {
+  const f = b * FFT_BIN_HZ;
+  const n = Math.sin(row * 12.9898 + b * 78.233) * 43758.5453;
+  let db = -78 - 10 * Math.log10(f / 80) + 8 * (n - Math.floor(n)) - 4;
+  const tone = (hz, gain) => gain * Math.exp(-Math.pow(Math.log(f / hz) * 14, 2));
+  db += tone(120, 38);
+  db += tone(1200 - 4 * row, 40);
+  if (Math.floor(row / 9) % 3 === 0) db += tone(3150, 42);
+  return db;
+}
+
+const SCREENS = {
+  launcher: { w: 135, h: 240, draw(s, st) {
+    s.clear();
+    statusBar(s, 'STICKDRIVER', T.amber);
+    listMenu(s, 17, 226, APPS, st.sel ?? 2, T.amber);
+    footer(s, 'A open', 'B next');
+  } },
+
+  folder: { w: 240, h: 135, draw(s, st) {
+    const f = st.folder;
+    s.clear();
+    statusBar(s, f.title, f.accent);
+    listMenu(s, 17, 121, f.children, st.sel ?? 0, f.accent);
+    footer(s, 'A open', 'B next');
+  } },
+
+  level: { w: 240, h: 135, draw(s) {
+    const top = 16, r = 44, cx = 4 + r, cy = top + 46;
+    s.clear();
+    statusBar(s, 'LEVEL', T.cyan);
+    // The vial at +/-5 deg, reading +1.42 / -0.58.
+    s.fillCircle(cx, cy, r, T.surface);
+    s.circle(cx, cy, r, T.line);
+    s.circle(cx, cy, r >> 1, T.line);
+    s.circle(cx, cy, r >> 2, T.line);
+    s.hline(cx - r, cy, r * 2, T.line);
+    s.vline(cx, cy - r, r * 2, T.line);
+    s.circle(cx, cy, 3, T.faint);
+    const px = cx + Math.round(1.42 / 5 * (r - 8)), py = cy + Math.round(0.58 / 5 * (r - 8));
+    s.fillCircle(px, py, 7, T.cyan);
+    s.circle(px, py, 7, T.bg);
+    s.text(cx, cy + r + 8, '+/-5 deg', T.faint, 0, 'mc');
+    const nx = 106;
+    s.text(nx, top + 8, 'L-R', T.cyan);
+    s.text(nx + 22, top + 12, '+1.42', T.text, 12);
+    s.circle(s.w - 8, top + 5, 2, T.text);
+    s.text(nx, top + 36, 'U-D', T.cyan);
+    s.text(nx + 22, top + 40, '-0.58', T.text, 12);
+    s.circle(s.w - 8, top + 33, 2, T.text);
+    s.hline(nx, top + 56, s.w - nx - 4, T.line);
+    s.text(nx, top + 66, 'tilt 1.53 deg', T.dim);
+    s.text(nx, top + 78, '     26.8 mm/m', T.dim);
+    s.fillCircle(nx + 3, top + 92, 3, T.ok);
+    s.text(nx + 11, top + 92, 'STABLE', T.ok);
+    s.text(s.w - 4, top + 92, 'FLAT', T.faint, 0, 'mr');
+    footer(s, 'A zero', 'B mode  A+B menu');
+  } },
+
+
+
+  divers: { w: 135, h: 240, draw(s) {
+    const top = 15;
+    const drone = [0x24, 0x3c, 0x66, 0xff, 0xbd, 0xa5, 0x24];
+    const flag = [0x18, 0x3c, 0x7e, 0xff, 0xdb, 0xbd, 0x24];
+    s.clear();
+    statusBar(s, 'DIVERS', T.cyan);
+    for (let i = 0; i < 5; i++) s.bitmap(20 + i * 20, top + 14, i === 2 ? flag : drone, 8, i === 2 ? T.amber : T.blue);
+    s.text(s.w >> 1, top + 44, 'TILT TO FLY', T.text, 2, 'mc');
+    s.text(s.w >> 1, top + 62, 'the gun fires itself', T.dim, 0, 'mc');
+    s.hline(12, top + 76, s.w - 24, T.line);
+    s.text(s.w >> 1, top + 92, '4870', T.cyan, 2, 'mc');
+    s.text(s.w >> 1, top + 108, 'best, wave 4', T.faint, 0, 'mc');
+    s.text(s.w >> 1, top + 134, 'A re-centres', T.dim, 0, 'mc');
+    s.text(s.w >> 1, top + 146, 'hold A pauses', T.dim, 0, 'mc');
+    footer(s, 'play', null);
+  } },
+
+  // The boot screen draws the text-block mark as Font0 pixels at 3x, without chrome.
+  splash: { w: 135, h: 240, draw(s) {
+    s.clear();
+    s.textScaled(67, 92, 'STICK', T.amber, 3);
+    s.textScaled(67, 124, 'DRIVER', T.amber, 3);
+  } },
+
+
+
+  // The chrome is off on this screen. Pass phones and served for the joined state.
+  console: { w: 240, h: 135, draw(s, st) {
+    const box = 111, col = 6 + box + 9;
+    const n = st.phones ?? 0, served = st.served ?? 0;
+    s.clear();
+    qrBox(s, 6, 12, box, CONSOLE_QR);
+    s.text(col, 24, 'SCAN TO JOIN', T.dim);
+    s.text(col, 44, 'StickDriver', T.amber, 2);
+    s.text(col, 62, 'KEY', T.dim);
+    s.text(col, 78, 'EXAMPLE2', T.text, 2);
+    s.text(col, 100, n ? `${n} phone${n === 1 ? '' : 's'} on` : 'no phone yet', n ? T.ok : T.faint);
+    s.text(col, 112, `${served} page${served === 1 ? '' : 's'} served`, T.faint);
+    s.text(6, 130, 'hold A new key   hold B back', T.faint);
+  } },
+
+
+
+  // SYSTEM's VITALS page: ten rows above the footer, die temperature in the badge.
+  system: { w: 240, h: 135, draw(s) {
+    const rows = [
+      ['SoC', 'ESP32-S3 @ 240 MHz'],
+      ['Flash', '8 MB   nvs 12% of 2520'],
+      ['PSRAM', '8059 / 8192 KB free'],
+      ['Heap', '214 KB free'],
+      ['Batt', '78 %  3.98 V'],
+      ['IMU', 'BMI270 @ 10 Hz'],
+      ['5V in', '0.00 V   boost off'],
+      ['Board', 'M5StickS3'],
+      ['Audio', 'codec ok   amp off   60%'],
+      ['Up', '312 s'],
+    ];
+    s.clear();
+    statusBar(s, 'SYSTEM', T.cyan, 'die 65C', T.cyan);
+    rows.forEach(([label, val], i) => {
+      const y = 18 + i * 11;
+      s.text(6, y, label, T.dim);
+      s.text(52, y, val, T.text);
+    });
+    footer(s, 'A beep', 'B thermal');
+  } },
+
+  // THERMAL after a cold start that ran long enough to measure the self-heat.
+  'system-thermal': { w: 240, h: 135, draw(s) {
+    s.clear();
+    statusBar(s, 'SYSTEM', T.cyan);
+    const dies = [['SoC', '69.8 C', T.text], ['IMU', '59.6 C', T.text],
+      ['PMIC', '1412 mV raw - not a temperature', T.faint]];
+    let y = 22;
+    for (const [name, val, col] of dies) {
+      s.text(6, y, name, T.cyan);
+      s.text(34, y, val, col);
+      y += 11;
+    }
+    s.hline(4, y - 2, s.w - 8, T.line);
+    s.text(6, y + 14, 'SELF-HEAT', T.dim);
+    s.text(64, y + 14, '40.2 C', T.ok, 12);
+    s.text(s.w - 6, y + 8, 'die 64.7', T.dim, 0, 'mr');
+    s.text(s.w - 6, y + 20, 'climbed 40.6', T.dim, 0, 'mr');
+    s.text(6, y + 32, 'measured on a cold start', T.faint);
+    s.text(6, y + 44, 'cold start, dies read 24.1 C', T.faint);
+    s.text(6, y + 56, 'a die is not the air', T.faint);
+    s.text(s.w - 6, y + 56, 'off at 90 C', T.dim, 0, 'mr');
+    footer(s, 'hold A forget', 'B screen');
+  } },
+
+  // SCREEN with the factory defaults, brightness selected.
+  'system-screen': { w: 240, h: 135, draw(s, st) {
+    const rows = [['brightness', '40%'], ['dim after', '30s'], ['sleep after', '2m'], ['dim by', '80%']];
+    const sel = st.sel ?? 0;
+    s.clear();
+    statusBar(s, 'SYSTEM', T.cyan);
+    rows.forEach(([name, val], i) => {
+      const y = 24 + i * 19, on = i === sel;
+      if (on) s.roundRect(2, y - 9, s.w - 4, 18, 3, T.surface);
+      s.text(10, y, name, on ? T.text : T.dim, 2);
+      s.text(s.w - 8, y, val, on ? T.cyan : T.faint, 2, 'mr');
+    });
+    wrapped(s, 8, 24 + 4 * 19 + 4, s.w - 16, s.h - 14, 10, '40%, then 8%, then dark', T.faint);
+    footer(s, 'A next - hold change', 'B settings');
+  } },
+
+  // HELP on LEVEL's page, from LevelApp's AppInfo. 4/11 is the public build.
+  help: { w: 240, h: 135, draw(s) {
+    const top = 14, maxY = s.h - 12;
+    s.clear();
+    statusBar(s, 'HELP', T.cyan, '4/11', T.cyan);
+    s.text(6, top + 1, 'LEVEL', T.cyan, 2, 'tl');
+    s.text(s.w - 6, top + 5, 'MEASURE', T.faint, 0, 'tr');
+    s.hline(4, top + 19, s.w - 8, T.line);
+    let y = wrapped(s, 6, top + 23, s.w - 12, maxY, 9,
+      'Two-axis tilt, a protractor for the angle between two faces, and a gyro gauge for turns gravity cannot see.', T.text);
+    y += 3;
+    s.text(6, y, 'USE', T.cyan, 0, 'tl');
+    y = wrapped(s, 40, y, s.w - 46, maxY, 9, 'A zeros to the surface. B cycles the three screens.', T.text);
+    y += 2;
+    s.text(6, y, 'CARE', T.warn, 0, 'tl');
+    wrapped(s, 40, y, s.w - 46, maxY, 9,
+      'Run the reversal zero once from the menu. Two decimals are claimed only when STABLE lights.', T.text);
+    footer(s, 'A back', 'B next   hold B  leave');
+  } },
+
+
+
+  // Wave 1 in play. A blue diver fires at the ship, the ship's one bullet climbs,
+  // a purple has just been hit and a width capsule falls.
+  'divers-play': { w: 135, h: 240, draw(s) {
+    s.clear();
+    diversStars(s, 7.3);
+    diversFormation(s, DV.WEDGE, 2,
+      ['1,2', '2,6', '3,0', '3,1', '3,2', '3,9', '4,0', '4,4', '4,8', '4,9']);
+    diversAlien(s, 'B', 41.3, 151.8);                    // the diver, out of slot 3,2
+    s.bitmap(96, 186, DV.capsule, 7, T.cyan);            // drawCapsules, width
+    s.rect(82, 131 - 3, 1, 6, T.text);                   // drawShots, the player's bullet
+    s.rect(41, 166 - 2, 2, 5, T.warn);                   // the diver's shot
+    s.bitmap(82 - 4, 228 - 4, DV.ship, 8, T.cyan);       // drawShip
+    s.circle(87, 56, 3, T.amber);                        // drawBlasts at age 0.1 s
+    s.circle(87, 56, 1, T.text);
+    diversHud(s, 330, 1, 2);
+  } },
+
+  // GAME OVER on wave 3. The ship and the divers are gone; the formation stays.
+  'divers-over': { w: 135, h: 240, draw(s) {
+    const mid = 120, cx = s.w >> 1;
+    s.clear();
+    diversStars(s, 11.6);
+    diversFormation(s, DV.TWIN, -3,
+      ['0,8', '1,2', '2,3', '2,6', '3,0', '3,1', '3,8', '3,9',
+       '4,0', '4,1', '4,2', '4,3', '4,6', '4,7', '4,8', '4,9']);
+    diversHud(s, 3440, 3, 0);
+    s.rect(0, mid - 20 - 9, s.w, 18, T.bg);              // banner()
+    s.text(cx, mid - 20, 'GAME OVER', T.err, 2, 'mc');
+    s.text(cx, mid + 4, '3440', T.text, 2, 'mc');
+    s.text(cx, mid + 22, 'wave 3   best 4870', T.faint, 0, 'mc');
+    s.text(cx, mid + 44, 'A plays again', T.dim, 0, 'mc');
+    s.text(cx, mid + 56, 'hold B to leave', T.faint, 0, 'mc');
+  } },
+
+  // PROTRACTOR with a reference set, settled on a 92.36 deg corner.
+  'level-protractor': { w: 240, h: 135, draw(s) {
+    const top = 16, ang = 92.36;
+    s.clear();
+    statusBar(s, 'LEVEL', T.cyan);
+    // drawAngleArc(c, 2, top, 96, 100, ang)
+    const vx = 8, vy = top + 100 - 8, len = 84, t = ang * Math.PI / 180;
+    drawLine(s, vx, vy, vx + len, vy, T.faint);
+    const ex = vx + Math.trunc(Math.cos(t) * len), ey = vy - Math.trunc(Math.sin(t) * len);
+    drawLine(s, vx, vy, ex, ey, T.cyan);
+    drawLine(s, vx, vy - 1, ex, ey - 1, T.cyan);
+    const ar = Math.trunc(len / 3);
+    for (let a = 0; a < t; a += 0.02)
+      s.px(vx + Math.trunc(Math.cos(a) * ar), vy - Math.trunc(Math.sin(a) * ar), T.cyan);
+    s.fillCircle(vx, vy, 3, T.amber);
+    // The numbers
+    const nx = 104, num = ang.toFixed(2), tw = s.width(num, 18);
+    s.text(nx, top + 4, 'INCLUDED', T.cyan, 0, 'tl');
+    s.text(nx, top + 34, num, T.text, 18, 'ml');
+    s.circle(nx + tw + 6, top + 24, 3, T.text);
+    s.hline(nx, top + 52, s.w - nx - 4, T.line);
+    s.text(nx, top + 62, `miter  ${((180 - ang) / 2).toFixed(2)}`, T.amber);
+    s.text(nx, top + 74, `compl  ${(90 - ang).toFixed(2)}`, T.dim);
+    s.text(nx, top + 86, `suppl  ${(180 - ang).toFixed(2)}`, T.dim);
+    footer(s, 'A hold', 'B mode  A+B menu');
+  } },
+
+  // ROTATION after a quarter turn about the long axis, at rest.
+  'level-rotation': { w: 240, h: 135, draw(s) {
+    s.clear();
+    statusBar(s, 'LEVEL', T.cyan, 'auto', T.amber);
+    s.text(6, 22, 'about long axis', T.dim);
+    s.text(s.w - 6, 22, '+/- 0.1', T.faint, 0, 'mr');
+    s.circle(s.w - 4, 19, 2, T.faint);
+    s.hline(4, 30, s.w - 8, T.line);
+    const num = '90.4', tw = s.width(num, 24), nx = ((s.w - tw) >> 1) - 6;
+    s.text(nx, 62, num, T.text, 24, 'ml');
+    s.circle(nx + tw + 8, 48, 3, T.text);
+    s.text(6, 94, '0 deg/s', T.dim);
+    s.text(s.w - 6, 94, '0.25 turns', T.dim, 0, 'mr');
+    s.text(s.w >> 1, 110, 'gravity agrees: 90.2', T.ok, 0, 'mc');
+    footer(s, 'A zero   hold A recal', 'B mode  A+B menu');
+  } },
+
+
+  // Replaces the existing `analyser`. The level label is the unit, columns
+  // read whole FFT bins, and the peak hold stays until A resets it.
+  analyser: { w: 240, h: 135, draw(s, st) {
+    const top = 28, bot = 135 - 12 - 10, h = bot - top;
+    s.clear();
+    statusBar(s, 'ANALYSER', T.cyan, 'dBA', T.cyan);
+    s.text(4, 20, 'peak 440 Hz', T.amber);
+    s.text(s.w - 4, 20, '62 dB SPL(A)~', T.dim, 0, 'mr');
+    const hold = st.hold || (st.hold = new Array(512).fill(-200));
+    const t = st.t || 0;
+    for (let x = 0; x < s.w; x++) {
+      const b = axisBin(x), f = b * FFT_BIN_HZ;
+      let db = -34 - 16 * Math.log10(f / 80) + 5 * Math.sin(b * 0.7 + t * 1.3) * Math.sin(b * 0.13 + t);
+      for (const [hz, gain] of [[440, 30], [880, 18], [1320, 10]])
+        db += gain * Math.exp(-Math.pow(Math.log(f / hz) * 14, 2));
+      const v = Math.max(0, Math.min(h, (db + 90) / 90 * h | 0));
+      s.vline(x, bot - v, v, T.cyan);
+      hold[b] = Math.max(hold[b], db);
+      const p = Math.max(0, Math.min(h, (hold[b] + 90) / 90 * h | 0));
+      if (p > 0) s.px(x, bot - p, T.amber);
+    }
+    s.hline(0, bot, s.w, T.line);
+    freqAxis(s, bot);
+    footer(s, 'A reset  hold A/Z', 'B view  A+B cal');
+  } },
+
+  // Rows run newest at the top. 76 rows fill y 16 to 91.
+  'analyser-waterfall': { w: 240, h: 135, draw(s) {
+    const top = 16;
+    s.clear();
+    statusBar(s, 'ANALYSER', T.cyan, 'dBA', T.cyan);
+    for (let r = 0; r < 76; r++) {
+      const y = top + r;
+      if (y >= s.h - 12 - 10) break;
+      for (let x = 0; x < s.w; x++) {
+        const v = Math.max(0, Math.min(255, (fallDb(r, axisBin(x)) + 90) * (255 / 90) | 0));
+        s.px(x, y, heat(v));
+      }
+    }
+    const axisY = s.h - 12 - 8;
+    s.hline(0, axisY, s.w, T.line);
+    freqAxis(s, axisY);
+    s.text(4, top + 5, '120 Hz', T.text);
+    footer(s, 'A reset  hold A/Z', 'B view  A+B cal');
+  } },
+
+  // Uncalibrated, so the level carries "approx". `clip: true` draws a clipped frame.
+  'analyser-level': { w: 240, h: 135, draw(s, st) {
+    const top = 18;
+    const m = st.clip
+      ? { db: '91', holds: 'peak 92   min 48   flat 91', fs: '-4.2 dBFS   A-weight -0.6 dB', raw: 32767 }
+      : { db: '62', holds: 'peak 71   min 48   flat 65', fs: '-33.4 dBFS   A-weight -3.2 dB', raw: 1874 };
+    s.clear();
+    statusBar(s, 'ANALYSER', T.cyan, 'dBA', T.cyan);
+    s.text(s.w >> 1, top + 24, m.db, st.clip ? T.err : T.text, 24, 'mc');
+    s.text(s.w >> 1, top + 48, 'dB SPL(A)', T.cyan, 0, 'mc');
+    s.text(s.w - 4, top + 48, 'approx', T.warn, 0, 'mr');
+    s.text(6, top + 62, m.holds, T.dim);
+    s.hline(4, top + 72, s.w - 8, T.line);
+    s.text(6, top + 82, m.fs, T.faint);
+    s.text(6, top + 94, `raw peak ${String(m.raw).padStart(5)} / 32767`, m.raw ? T.ok : T.err);
+    if (st.clip) s.text(s.w - 4, top + 94, 'CLIPPING', T.err, 0, 'mr');
+    footer(s, 'A reset  hold A/Z', 'B view  A+B cal');
+  } },
+
+  // The dial moved from the estimate (62) to a phone reading of 58.
+  'analyser-cal': { w: 240, h: 135, draw(s) {
+    const top = 18, cx = s.w >> 1;
+    s.clear();
+    statusBar(s, 'ANALYSER', T.cyan, 'dBA', T.cyan);
+    s.text(cx, top + 6, 'WHAT DOES THE PHONE SAY?', T.amber, 0, 'mc');
+    s.text(cx, top + 32, '58', T.text, 18, 'mc');
+    s.text(cx, top + 52, 'dB SPL(A)', T.cyan, 0, 'mc');
+    s.hline(8, top + 60, s.w - 16, T.line);
+    s.text(cx, top + 70, 'measuring -33.4 dBFS', T.dim, 0, 'mc');
+    s.text(cx, top + 82, 'offset would be +91 dB', T.faint, 0, 'mc');
+    s.text(cx, top + 94, 'A+B to apply', T.ok, 0, 'mc');
+    footer(s, 'A +1', 'B -1   A+B apply');
+  } },
+
+  // Replaces the existing `notes`. NotesApp passes the list kBarH and
+  // h - kFootH, and draws titles in FontTr.
+  notes: { w: 240, h: 135, draw(s, st) {
+    s.clear();
+    statusBar(s, 'NOTES', T.amber);
+    trListMenu(s, 14, 135 - 12, NOTES.map(noteRow), st.sel ?? 0, T.amber);
+    footer(s, 'A read', 'B next   hold B back');
+  } },
+
+  // `note` picks from NOTES, `page` from its pages.
+  'notes-read': { w: 240, h: 135, draw(s, st) {
+    const text = NOTES[st.note ?? 1];
+    const pages = notePages(s, text);
+    const page = Math.min(st.page ?? 0, pages.length - 1);
+    s.clear();
+    statusBar(s, 'NOTES', T.amber, `${page + 1}/${pages.length}`, T.cyan);
+    trWrap(s, 6, 18, s.w - 12, s.h - 14, 16, text.slice(pages[page]), T.text);
+    footer(s, 'A big   hold A list', pages.length > 1 ? 'B scroll' : null);
+  } },
+
+  // No chrome. The largest of sizes 3, 2 and 1 that fits; the hint shows for 2.5 s.
+  'notes-big': { w: 240, h: 135, draw(s, st) {
+    const text = NOTES[st.note ?? 0];
+    const bottom = s.h - 8;
+    for (const k of [3, 2, 1]) {
+      s.clear();
+      if (trWrap(s, 8, 10, s.w - 16, bottom, 16 * k, text, T.text, k).end <= bottom) break;
+    }
+    if (st.hint !== false) s.text(s.w >> 1, s.h - 6, 'any button returns', T.faint, 0, 'mc');
+  } },
+};
+
+/**
+ * Runs a drawing on a w x h grid and returns it as SVG. Each colour becomes
+ * one path, so pixels of a colour show no seams at any scale.
+ */
+function toSvg(w, h, draw, attrs = '') {
+  const px = new Array(w * h).fill(null);
+  const ctx = {
+    fillStyle: '',
+    fillRect(x, y, rw, rh) {
+      for (let j = Math.max(0, y); j < Math.min(h, y + rh); j++)
+        for (let i = Math.max(0, x); i < Math.min(w, x + rw); i++) px[j * w + i] = this.fillStyle;
+    },
+  };
+  draw(new Scr(ctx, w, h));
+  // A drawing that fills every pixel gets its commonest colour as one rectangle.
+  const count = new Map();
+  for (const c of px) count.set(c, (count.get(c) || 0) + 1);
+  const ground = count.has(null) ? null : [...count].sort((a, b) => b[1] - a[1])[0][0];
+  const paths = new Map();
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w;) {
+      const c = px[y * w + x];
+      let end = x + 1;
+      while (end < w && px[y * w + end] === c) end++;
+      if (c && c !== ground) paths.set(c, (paths.get(c) || '') + `M${x} ${y}h${end - x}v1h-${end - x}z`);
+      x = end;
+    }
+  }
+  const body = (ground ? `<rect width="${w}" height="${h}" fill="${ground}"/>` : '') +
+    [...paths].map(([c, d]) => `<path fill="${c}" d="${d}"/>`).join('');
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}"${attrs}>${body}</svg>`;
+}
+
+/** Returns a named screen as SVG. */
+function screenSvg(name, st = {}) {
+  const def = SCREENS[name];
+  return toSvg(def.w, def.h, (s) => def.draw(s, st), ` width="${def.w}" height="${def.h}"`);
+}
+
+/** Returns a string in a device font as SVG, `scale` CSS pixels a panel pixel. */
+function wordSvg(str, font, col, scale) {
+  const w = new Scr(null, 1, 1).width(str, font);
+  const h = font === 0 ? 8 : 16;
+  return toSvg(w, h, (s) => s.text(0, 0, str, col, font, 'tl'),
+    ` width="${w * scale}" height="${h * scale}" aria-hidden="true"`);
+}
+
+/** Renders a string in Font0 as text blocks, two pixel rows per line. */
+function asciiWord(str) {
+  const rows = Array.from({ length: 8 }, () => []);
+  for (const ch of str) {
+    const cols = FONT0[ch.charCodeAt(0) - 32];
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 6; c++) rows[r].push(c < 5 && (cols[c] >> r) & 1);
+    }
+  }
+  const out = [];
+  for (let r = 0; r < 8; r += 2) {
+    out.push(rows[r].map((top, i) => {
+      const low = rows[r + 1][i];
+      return top && low ? '█' : top ? '▀' : low ? '▄' : ' ';
+    }).join('').replace(/\s+$/, ''));
+  }
+  return out.join('\n');
+}
+
+/**
+ * Wires a stick drawing to the launcher. B moves, A opens, hold A goes back
+ * one row, hold B leaves an app. Timings follow ButtonGrammar (550 ms long press).
+ */
+function driveStick(root) {
+  const glass = root.querySelector('.glass');
+  const caption = root.querySelector('[data-caption]');
+  let stack = [{ screen: 'launcher', st: { sel: 2 } }];
+  let raf = 0;
+
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function render() {
+    cancelAnimationFrame(raf);
+    const top = stack[stack.length - 1];
+    const def = SCREENS[top.screen];
+    root.dataset.orient = def.h > def.w ? 'portrait' : 'landscape';
+    const redraw = () => { glass.innerHTML = screenSvg(top.screen, top.st); };
+    redraw();
+    if (caption) caption.textContent = top.label || 'Launcher';
+    if (top.screen === 'analyser' && !still) {
+      let last = 0;
+      const tick = (now) => {
+        if (now - last > 66) { top.st.t = now / 1000; redraw(); last = now; }
+        raf = requestAnimationFrame(tick);
+      };
+      raf = requestAnimationFrame(tick);
+    }
+  }
+
+  function list() {
+    const top = stack[stack.length - 1];
+    if (top.screen === 'launcher') return APPS;
+    if (top.screen === 'folder') return top.st.folder.children;
+    if (top.screen === 'notes') return NOTES;
+    return null;
+  }
+
+  function press(btn, long) {
+    const top = stack[stack.length - 1];
+    const items = list();
+    if (btn === 'B' && long) { if (stack.length > 1) stack.pop(); }
+    else if (btn === 'B' && items) top.st.sel = ((top.st.sel ?? 0) + 1) % items.length;
+    else if (btn === 'A' && long && items) top.st.sel = ((top.st.sel ?? 0) + items.length - 1) % items.length;
+    else if (btn === 'A' && top.screen === 'notes') {
+      stack.push({ screen: 'notes-read', st: { note: top.st.sel ?? 0 }, label: 'NOTES' });
+    } else if (btn === 'A' && items) {
+      const app = items[top.st.sel ?? 0];
+      if (app.children) stack.push({ screen: 'folder', st: { folder: app, sel: 0 }, label: app.title });
+      else stack.push({ screen: app.id, st: {}, label: app.title });
+    }
+    render();
+  }
+
+  for (const b of root.querySelectorAll('[data-btn]')) {
+    let downAt = 0;
+    b.addEventListener('pointerdown', (e) => { downAt = e.timeStamp; b.setPointerCapture(e.pointerId); });
+    b.addEventListener('pointerup', (e) => { if (downAt) press(b.dataset.btn, e.timeStamp - downAt >= 550); downAt = 0; });
+    b.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); press(b.dataset.btn, e.shiftKey); }
+    });
+  }
+  root.addEventListener('keydown', (e) => {
+    const k = e.key.toLowerCase();
+    if (k === 'a' || k === 'b') press(k.toUpperCase(), e.shiftKey);
+  });
+  render();
+}

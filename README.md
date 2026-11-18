@@ -1,69 +1,54 @@
-# StickDriver
+```text
+▄▀▀▀▄ █▀█▀█  ▀█▀  ▄▀▀▀▄ █  ▄▀ █▀▀▀▄ █▀▀▀▄  ▀█▀  █   █ █▀▀▀▀ █▀▀▀▄
+▀▄▄▄    █     █   █     █▄▀   █   █ █▄▄▄▀   █   █   █ █▄▄▄  █▄▄▄▀
+▄   █   █     █   █   ▄ █ ▀▄  █   █ █ ▀▄    █   ▀▄ ▄▀ █     █ ▀▄
+ ▀▀▀    ▀    ▀▀▀   ▀▀▀  ▀   ▀ ▀▀▀▀  ▀   ▀  ▀▀▀    ▀   ▀▀▀▀▀ ▀   ▀
+```
 
-StickDriver is a versatile firmware base for the **M5Stack StickS3** that provides a framework with hardware services already wired up and arbitrated. It brings up the display, IMU, battery, audio, microphone, expansion port, WiFi and Bluetooth, so you can develop apps without wiring the hardware yourself and use the provided service interfaces. It comes with a ready-to-use web console over the stick's own WiFi AP.
+StickDriver is firmware for the **M5Stack StickS3**. It turns the stick into a
+set of small tools: a spirit level, a sound analyser, a notepad you fill from
+your phone, and a game. The base starts the hardware and shares it between
+apps, so a new tool only draws its screen and answers two buttons.
 
-The app registry allows further app development using the framework. Settings for each app are stored in NVS, and the base builds the HELP pages from what each app declares.
+<p>
+  <img src="site/screens/level.svg" width="240" alt="The LEVEL screen">
+  <img src="site/screens/analyser.svg" width="240" alt="The ANALYSER screen">
+  <img src="site/screens/notes.svg" width="240" alt="The NOTES screen">
+</p>
 
-Apps are still being added; today it ships with the app launcher; the console, the system app, a digital level called LEVEL, a notepad called NOTES and a sound analyser called ANALYSER, as well as a game called DIVERS.
+## What it does today
 
-## Hardware
-
-| | |
+| App | What it does |
 |---|---|
-| SoC | ESP32-S3-PICO-1-N8R8, dual-core LX7 @ 240 MHz |
-| Memory | 8 MB flash, 8 MB octal PSRAM |
-| Display | 1.14" ST7789P3, 135x240 |
-| IMU | BMI270 @ I2C 0x68 |
-| Power | M5PM1 @ I2C 0x6e, 250 mAh cell |
-| Audio | ES8311 codec, AW8737 amp, MEMS mic |
-| Buttons | KEY1 G11, KEY2 G12 |
-| Expansion | Hat2 bus, HY2.0-4P Port A |
+| LEVEL | Two-axis tilt to about 0.1° after a one-time calibration, a protractor, and a gyro gauge. |
+| ANALYSER | Live spectrum, waterfall and A-weighted level from the built-in microphone. |
+| NOTES | Notes you type on your phone, to read on the stick or show full screen. |
+| CONSOLE | Web pages the stick serves to your phone: battery, temperatures, and a page per app. |
+| DIVERS | A formation shooter in the style of Galaxian (1979). Tilt to move, and the gun fires on its own. |
 
-The pin map, the board's quirks, battery and sleep are in
-[docs/device.md](docs/device.md).
+CONSOLE starts the stick's own WiFi network, protected by WPA2 with a key made
+once per device. The screen shows the key and a QR code that joins your phone.
+The network exists only while CONSOLE is open.
 
-## Build
+More apps are in progress.
 
-Install [PlatformIO](https://platformio.org/install/cli), then:
+## Try it
+
+Install [PlatformIO](https://platformio.org/install/cli), connect the stick over
+USB-C, then run:
 
 ```bash
-pio run -e sticks3            # build
-pio run -e sticks3 -t upload  # flash
-pio device monitor            # 115200, exception decoder on
+pio run -e sticks3 -t upload  # build and flash
+pio device monitor            # the serial log, 115200 baud
 pio test -e native            # the hardware-free maths, on your laptop
 ```
 
-## CONSOLE
+Press B to move through the launcher and A to open an app. Hold B in any app to
+come back.
 
-CONSOLE starts the stick's own WiFi access point and serves pages over it. The
-network uses WPA2 with a key generated once per device. The screen shows the key
-and a QR code that joins your phone to it.
+## Write an app
 
-The front page reports the battery, the die temperatures and free memory, and
-links to the pages other apps register. Anyone who joins with the key can read
-them. The network exists only while CONSOLE is open.
-
-NOTES registers the `/notes` page. Type a note there on your phone, then open
-NOTES on the stick to read it or show it full screen.
-
-## GAMES
-
-DIVERS is a formation shooter in the style of Galaxian (1979). Aliens sit in a
-formation above you, and the ones that dive out of it can kill you. Tilt to move
-and the gun fires on its own. `A` re-centres the tilt and holding `A` pauses.
-You have one bullet at a time, so a miss costs you the shot until it clears.
-
-DIVERS runs in portrait. Physics runs at 60 Hz and the screen redraws at 30 Hz.
-
-GAMES is a folder that lists the games built into the firmware. Holding `B`
-inside a game returns to this list. To add a game, write one app file that names
-`games` as its parent.
-
-## Adding an app
-
-An app is one directory under `src/apps/`, and adding it changes no other file.
-[docs/writing-apps.md](docs/writing-apps.md) covers the details. An app has this
-shape:
+An app is one directory under `src/apps/`. Adding it changes no other file.
 
 ```cpp
 class MyApp : public sd::App { /* onStart, onEvent, onTick, onDraw */ };
@@ -72,14 +57,15 @@ const sd::AppInfo kInfo{ .id = "mine", .title = "MINE", .needs = sd::caps(sd::Ca
 SD_REGISTER_APP(MyApp, kInfo)
 ```
 
-Put the directory in `src/apps/` and build. The app appears in the launcher.
-
+Build, and MINE appears in the launcher.
+[docs/writing-apps.md](docs/writing-apps.md) covers the rest, and
 [docs/architecture.md](docs/architecture.md) describes how the framework fits
-together.
+together. The pins, power, battery and sleep are in
+[docs/device.md](docs/device.md).
 
 ## Licence
 
 The code is MIT. See [LICENSE](LICENSE).
 
-The StickDriver name and the banner are not part of that licence. Fork the
-firmware and build on it, and give what you ship a name of your own.
+The StickDriver name and marks are not part of that licence. Fork the firmware,
+build on it, and give what you ship a name of your own.

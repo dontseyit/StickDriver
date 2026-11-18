@@ -100,6 +100,8 @@ private:
 
     enum class Backlight : uint8_t { Awake, Dimmed, Blank };
     Backlight _backlight  = Backlight::Awake;
+    /// Drops every event from a wake press until both buttons are up.
+    bool      _wakeSwallow = false;
     /// The app's brightness before dimming started. A wake restores this value.
     /// It is zero until the first sample, and nothing dims before then.
     uint8_t  _wakeBright  = 0;

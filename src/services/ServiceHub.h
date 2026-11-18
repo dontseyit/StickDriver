@@ -14,6 +14,8 @@
 //    * The infrared receiver reads nothing while the speaker amplifier is
 //      powered, and the infrared pair runs on EXT_5V. Requesting Ir stops the
 //      speaker and raises the rail.
+//    * The GPS unit uses PORT.A's two wires as a UART. Requesting Gps raises
+//      the rail and closes the I2C bus. The app owns the UART.
 //    * WiFi and BLE share one 2.4 GHz front end, so requesting WiFi stops BLE.
 //    * While Library Mode (the silence switch on SYSTEM) is on, every request
 //      loses the speaker.

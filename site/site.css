@@ -1,0 +1,196 @@
+/* Layout: one reading column under a device-style status bar; screens sit beside the text they explain. */
+:root {
+  /* Colour: the roles of src/ui/Theme.h. Pages lift the grey ramp one step for
+     long reading; screens keep the device black. Dark only. */
+  --bg: #16191F;
+  --surface: #1F232B;
+  --line: #333A46;
+  --text: #E2E8EE;
+  --dim: #8D96A0;
+  --faint: #5C6572;
+  --screen: #0A0C10;
+  --bezel: #07090C;
+  --amber: #FFB300;
+  --cyan: #39C5CF;
+  --ok: #3FB950;
+  --warn: #D29922;
+  --err: #F85149;
+
+  /* Type: one legible face for reading, its mono for code. Device fonts are drawn as pixels by screen.js. */
+  --read: "Atkinson Hyperlegible Next", "Atkinson Hyperlegible", system-ui, sans-serif;
+  --code: "Atkinson Hyperlegible Mono", ui-monospace, "SF Mono", Menlo, monospace;
+
+  --step--1: 0.875rem;
+  --step-0: 1.0625rem;
+  --step-1: 1.3125rem;
+  --step-2: 1.75rem;
+  --step-3: 2.375rem;
+
+  --measure: 66ch;
+  --gutter: clamp(24px, 6vw, 40px);
+  --px: 2; /* CSS pixels per panel pixel */
+
+  color-scheme: dark;
+}
+
+
+* { box-sizing: border-box; }
+html { background: var(--bg); }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 400 var(--step-0)/1.6 var(--read);
+  -webkit-font-smoothing: antialiased;
+}
+h1, h2, h3 { font-weight: 700; line-height: 1.2; text-wrap: balance; margin: 0; }
+h1 { font-size: var(--step-3); letter-spacing: -0.01em; }
+h2 { font-size: var(--step-2); }
+h3 { font-size: var(--step-1); }
+p { margin: 0; max-width: var(--measure); text-wrap: pretty; }
+a { color: var(--cyan); text-underline-offset: 0.2em; text-decoration-thickness: 1px; }
+a:hover { text-decoration-thickness: 2px; }
+:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; border-radius: 2px; }
+code, pre, kbd { font-family: var(--code); font-size: 0.9em; }
+:not(pre) > code { background: var(--surface); padding: 0.1em 0.35em; border-radius: 3px; }
+pre {
+  margin: 0; padding: 1rem 1.15rem; overflow-x: auto;
+  background: var(--surface); border-radius: 4px; line-height: 1.55;
+}
+pre .c { color: var(--dim); }
+kbd {
+  display: inline-block; min-width: 1.6em; padding: 0 0.4em; text-align: center;
+  border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; color: var(--text);
+}
+.dim { color: var(--dim); }
+.small { font-size: var(--step--1); }
+.px { display: inline-block; vertical-align: middle; }
+.px svg { display: block; max-width: 100%; height: auto; }
+.screen img { display: block; max-width: 100%; height: auto; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* The status bar: the device's 14 px bar, at page scale. */
+.bar {
+  position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5;
+  display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+  padding: 0.7rem var(--gutter);
+  background: var(--surface);
+  border-bottom: 1px solid var(--bar-accent, var(--amber));
+}
+.bar .mark { display: flex; text-decoration: none; }
+.bar nav { display: flex; gap: 1.25rem; font-size: var(--step--1); }
+.bar nav a { color: var(--dim); text-decoration: none; }
+.bar nav a:hover, .bar nav a[aria-current] { color: var(--text); }
+
+/* The footer: like the device footer, one hint at each end. */
+.hints {
+  display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap;
+  border-top: 1px solid var(--line);
+  padding-block: 0.9rem; color: var(--dim); font-size: var(--step--1);
+}
+
+/* A list row as the launcher draws it: surface fill and a 3 px bar when selected. */
+.row {
+  position: relative; display: block; padding: 0.35rem 0.75rem 0.4rem 1rem;
+  border-radius: 4px; color: var(--dim); text-decoration: none; line-height: 1.35;
+}
+.row:hover { color: var(--text); }
+.row[aria-current] { background: var(--surface); color: var(--text); }
+.row[aria-current]::before {
+  content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px;
+  border-radius: 4px 0 0 4px; background: var(--row-accent, var(--cyan));
+}
+
+/* The stick, drawn as an outline. It turns when an app runs in landscape. */
+.stage {
+  --sw: calc(135px * var(--px)); --sh: calc(240px * var(--px));
+  --body-w: calc(var(--sw) + 44px); --body-h: calc(var(--sh) + 120px);
+  width: var(--body-h); max-width: 100%; height: var(--body-h);
+  display: grid; place-items: center; position: relative; outline: none;
+}
+.stick {
+  position: relative; width: var(--body-w); height: var(--body-h);
+  border: 1.5px solid var(--line); border-radius: 28px;
+  background: linear-gradient(180deg, var(--surface), var(--bg) 70%);
+  transition: transform 420ms cubic-bezier(.3,.7,.2,1);
+}
+.stage[data-orient="landscape"] .stick { transform: rotate(-90deg); }
+.stick .glass {
+  position: absolute; left: 22px; top: 26px; width: var(--sw); height: var(--sh);
+  background: var(--screen); outline: 6px solid var(--bezel); border-radius: 2px; overflow: hidden;
+}
+.stick .glass > svg {
+  position: absolute; left: 50%; top: 50%;
+  width: var(--sw); height: var(--sh); max-width: none; transform: translate(-50%, -50%);
+}
+.stage[data-orient="landscape"] .stick .glass > svg {
+  width: var(--sh); height: var(--sw); transform: translate(-50%, -50%) rotate(90deg);
+}
+.stick .btn {
+  position: absolute; cursor: pointer; border: 1.5px solid var(--line); background: var(--surface);
+  color: var(--dim); font: 700 0.8rem/1 var(--read); display: grid; place-items: center;
+  touch-action: manipulation; user-select: none;
+}
+.stick .btn:hover { color: var(--text); border-color: var(--dim); }
+.stick .btn:active { background: var(--line); }
+.stick .btn-a { left: 50%; bottom: 30px; width: 76px; height: 30px; margin-left: -38px; border-radius: 15px; }
+.stick .btn-b { right: -9px; top: 120px; width: 9px; height: 58px; border-radius: 0 6px 6px 0; border-left: 0; }
+.stick .btn-b span { position: absolute; left: 16px; }
+.stage[data-orient="landscape"] .btn span { transform: rotate(90deg); }
+@media (prefers-reduced-motion: reduce) { .stick { transition: none; } }
+
+/* The docs layout: a launcher-list sidebar beside one reading column. */
+.shell { max-width: 1240px; margin-inline: auto; padding-inline: var(--gutter); display: grid; grid-template-columns: 14rem minmax(0, 1fr); gap: 3.5rem; }
+aside { position: sticky; top: 3.5rem; align-self: start; padding-block: 2rem; max-height: calc(100vh - 3.5rem); overflow-y: auto; }
+aside details > div { display: grid; gap: 0.25rem; margin-bottom: 1.5rem; }
+aside summary { cursor: pointer; color: var(--dim); padding-block: 0.25rem; }
+aside h2 { font-size: var(--step--1); font-weight: 400; color: var(--faint); padding-left: 1rem; }
+aside nav { display: grid; gap: 1px; }
+.row[aria-disabled] { color: var(--faint); cursor: default; }
+.row .sub { display: block; font-size: 0.8rem; color: var(--faint); }
+.row[aria-current] .sub { color: var(--dim); }
+
+article { padding-block: 2.5rem 1rem; display: grid; gap: 1.25rem; max-width: 46rem; min-width: 0; }
+article > h2 { margin-top: 1.75rem; scroll-margin-top: 4.5rem; }
+.intro { font-size: var(--step-1); line-height: 1.5; }
+.title { display: grid; gap: 0.35rem; }
+.hero { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 1rem 2rem; align-items: center; }
+.hero > p { order: 2; }
+
+.screen { justify-self: start; padding: 6px; background: var(--bezel); border-radius: 4px; max-width: 100%; }
+figure { margin: 0; display: grid; gap: 0.5rem; }
+figcaption { color: var(--dim); font-size: var(--step--1); }
+
+.apps { display: grid; margin: 0; padding: 0; list-style: none; }
+.apps li { display: grid; grid-template-columns: 252px minmax(0, 1fr); gap: 0.5rem 1.5rem; padding-block: 1.25rem; border-top: 1px solid var(--line); align-items: start; }
+.apps li > div { display: grid; gap: 0.35rem; min-width: 0; }
+.apps .sub { color: var(--dim); font-size: var(--step--1); }
+
+table { border-collapse: collapse; width: 100%; }
+th, td { text-align: left; padding: 0.55rem 0.9rem 0.55rem 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { color: var(--dim); font-weight: 400; font-size: var(--step--1); }
+td { font-variant-numeric: tabular-nums; }
+.tablewrap { overflow-x: auto; }
+ol { margin: 0; padding-left: 1.4rem; display: grid; gap: 0.4rem; max-width: var(--measure); }
+ol li::marker { color: var(--dim); font-variant-numeric: tabular-nums; }
+.states { margin: 0; padding: 0; list-style: none; display: grid; gap: 0.6rem; }
+.states li { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); gap: 1rem; }
+.states b { font-family: var(--code); font-weight: 500; display: flex; gap: 0.5rem; align-items: center; color: var(--s); }
+.states b::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--s); }
+
+.hints a { color: var(--dim); text-decoration: none; }
+.hints a:hover { color: var(--text); }
+.hints b { color: var(--text); font-weight: 400; }
+
+@media (min-width: 821px) { aside summary { display: none; } }
+@media (max-width: 820px) {
+  .shell { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  aside { position: static; max-height: none; padding-block: 0.75rem; border-bottom: 1px solid var(--line); }
+  .hero, .apps li { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (min-width: 641px) { .stage { --px: 1.5; } }
+/* On a phone the turned stick spans the column, so its size follows the width. */
+@media (max-width: 640px) {
+  .stage { --sh: min(300px, calc(100vw - 2 * var(--gutter) - 120px)); --sw: calc(var(--sh) * 0.5625); }
+}

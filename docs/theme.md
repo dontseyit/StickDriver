@@ -79,8 +79,28 @@ beside the palette.
 An app that needs the whole panel, such as DIVERS, sets `fullscreen` and draws
 all of it.
 
-## Away from the device
+## External content
 
-Use the same palette for project material away from the device, such as web
-pages, release graphics and diagrams. Put amber on `#0A0C10`, set text in the
-Primer greys, and make dark the default.
+Use the same roles for project material outside the firmware, such as web
+pages, release graphics and diagrams. Make it dark only, and keep amber for the
+project's name.
+
+Pages lift the grey ramp one step to ease long reading.
+Amber, cyan and the status colours keep their device values.
+
+| Role | Device | Pages |
+|---|---|---|
+| `kBg` | `#0A0C10` | `#16191F` |
+| `kSurface` | `#161A22` | `#1F232B` |
+| `kLine` | `#2A313D` | `#333A46` |
+| `kText` | `#E6EDF3` | `#E2E8EE` |
+| `kDim` | `#7D8590` | `#8D96A0` |
+| `kFaint` | `#4A525E` | `#5C6572` |
+
+Show a screen as a redraw of its draw code at a whole-number scale. Keep its
+own `kBg`, so it reads as the panel set into the page.
+
+The project has two marks. The status bar, with STICKDRIVER in amber, heads each
+web page and is the favicon. The text-block mark draws Font0 with half blocks,
+two pixel rows a line. It opens the README and the serial log, and the boot
+screen draws the same mark in pixels.

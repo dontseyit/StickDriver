@@ -9,6 +9,13 @@ CapMask expandImplied(CapMask want, bool libraryMode) {
     // The PORT.A 5V pin sits on the EXT_5V rail.
     if (has(want, Cap::PortA)) want |= Cap::Ext5V;
 
+    // The GPS unit runs on the same rail and the same two wires as the I2C
+    // bus, G9 and G10, as a UART. The UART wins.
+    if (has(want, Cap::Gps)) {
+        want |= Cap::Ext5V;
+        want &= ~caps(Cap::PortA);
+    }
+
     // The infrared LED and receiver sit on the EXT_5V rail, and the receiver
     // reads nothing while the speaker amplifier is powered.
     if (has(want, Cap::Ir)) {

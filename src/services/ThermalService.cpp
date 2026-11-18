@@ -139,7 +139,7 @@ void ThermalService::tick(uint32_t nowMs) {
         _model.plateauC() < _savedPlateau - kSaveDelta) {
         _dirty = true;
     }
-    if (_dirty && (nowMs - _lastSaveMs) >= kSaveMinGapMs) save();
+    if (_dirty && !_holdSaves && (nowMs - _lastSaveMs) >= kSaveMinGapMs) save();
 }
 
 void ThermalService::guardOverheat() {

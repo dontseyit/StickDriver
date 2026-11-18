@@ -7,6 +7,23 @@
 
 namespace sd::ui {
 
+#if defined(SD_DEBUG)
+/// True the first time a string is seen. Remembers the hashes of the last
+/// 32 strings reported, so a scrolling list rotates through them instead of
+/// repeating every frame.
+static bool firstSight(const char* s) {
+    static uint32_t seen[32] = {};
+    static int next = 0;
+    uint32_t h = 2166136261u;
+    for (; *s; ++s) h = (h ^ static_cast<uint8_t>(*s)) * 16777619u;
+    for (uint32_t v : seen)
+        if (v == h) return false;
+    seen[next] = h;
+    next = (next + 1) % 32;
+    return true;
+}
+#endif
+
 bool Canvas::allocate(int w, int h) {
     setColorDepth(16);
 
@@ -39,9 +56,10 @@ void Canvas::textAt(int x, int y, const char* s, uint16_t colour,
 
 #if defined(SD_DEBUG)
     // A string wider than the panel is clipped without warning, so the debug
-    // build logs a warning for it.
+    // build logs a warning for it, once per string. Drawn every frame, the
+    // same line would flood the serial console.
     const int tw = textWidth(s);
-    if (tw > _w)
+    if (tw > _w && firstSight(s))
         SD_LOGW("canvas", "text %d px wide on a %d px panel: \"%s\"", tw, _w, s);
 #endif
 

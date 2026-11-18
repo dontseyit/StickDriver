@@ -158,9 +158,12 @@ void AppManager::dispatchEvents() {
         // Presses on a dimmed panel reach the app as normal.
         if (_backlight == Backlight::Blank) {
             wakeBacklight();
+            _wakeSwallow = true;
             continue;
         }
-        if (!_app) continue;
+        // One poll can queue a tap's Release and Click together, and a held
+        // press keeps queueing. Drop all of the waking press.
+        if (_wakeSwallow || !_app) continue;
 
         if (_app->onEvent(ev)) continue;
 
@@ -169,6 +172,7 @@ void AppManager::dispatchEvents() {
         if (ev.type == EvType::Back) back();
         else if (ev.type == EvType::Menu) launch(_homeId);
     }
+    if (_wakeSwallow && !in.down(Btn::A) && !in.down(Btn::B)) _wakeSwallow = false;
 }
 
 // -----------------------------------------------------------------------------

@@ -60,6 +60,8 @@ Several StickS3 peripherals conflict with one another:
 - PORT.A needs the `EXT_5V` rail, and M5Unified switches that rail off at boot;
 - the infrared receiver reads nothing while the speaker amplifier is powered,
   and the infrared LED and receiver sit on `EXT_5V` too;
+- the GPS unit uses PORT.A's two wires as a UART, so it and the I2C bus cannot
+  be open together;
 - WiFi and BLE share one 2.4 GHz front end, so running both halves each one's
   rate.
 
@@ -78,6 +80,7 @@ and clears it after `onStop()`. One function holds every conflict rule:
 CapMask expandImplied(CapMask want, bool libraryMode) {
     if (has(want, Cap::PortA)) want |= Cap::Ext5V;
     if (has(want, Cap::Ir))    { want |= Cap::Ext5V; want &= ~caps(Cap::Speaker); }
+    if (has(want, Cap::Gps))   { want |= Cap::Ext5V; want &= ~caps(Cap::PortA); }
     if (has(want, Cap::Mic))   want &= ~caps(Cap::Speaker);
     if (libraryMode)           want &= ~caps(Cap::Speaker);
     if (has(want, Cap::WiFi))  want &= ~caps(Cap::Ble);
@@ -119,8 +122,8 @@ switched supply, add the implication to `expandImplied`.
 
 **To add a peripheral**, add a bit to `Cap`, a case to
 `ServiceHub::acquire`/`release`, and any conflict rule to `expandImplied`. A
-driver that only one app uses can belong to that app. The bit still carries the rail and the
-conflicts.
+driver that only one app uses can belong to that app. The bit still carries
+the rail and the conflicts.
 
 An app that needs a peripheral only some of the time calls
 `apps().requestCaps(extra)`, for example for audio the user can switch off or a

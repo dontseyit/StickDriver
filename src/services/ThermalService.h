@@ -92,6 +92,10 @@ public:
 
     void save();
 
+    /// A tool that times radio edges holds routine saves, because a flash
+    /// write stalls code on both cores. The overheat cut-off still saves.
+    void holdSaves(bool on) { _holdSaves = on; }
+
 private:
     void load();
     void read(ThermalReading& out);
@@ -126,6 +130,7 @@ private:
     uint32_t _upSec      = 0;
     float    _savedPlateau = 0.0f;
     bool     _dirty      = false;
+    bool     _holdSaves  = false;
 };
 
 }  // namespace sd

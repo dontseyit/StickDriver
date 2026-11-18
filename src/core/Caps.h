@@ -25,6 +25,8 @@ enum class Cap : uint32_t {
     WiFi     = 1u << 6,
     Ble      = 1u << 7,
     Ir       = 1u << 8,  ///< infrared LED G46 and receiver G42 (implies EXT_5V)
+    Gps      = 1u << 9,  ///< GPS unit on PORT.A as UART (implies EXT_5V, excludes PortA)
+    RfPack   = 1u << 10, ///< CC1101 and nRF24 board on the Hat2 SPI pins G1 to G8
 };
 
 using CapMask = uint32_t;
