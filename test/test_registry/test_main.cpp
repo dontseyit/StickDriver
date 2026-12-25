@@ -115,10 +115,11 @@ void test_a_lower_order_comes_first(void) {
 }
 
 void test_a_higher_order_goes_to_the_bottom(void) {
-    AppRegistry& r = fresh();
-    r.add(app("h", "HELP", /*order*/ 255), never);
-    r.add(app("a", "ALPHA"), never);
-    r.add(app("z", "ZULU"), never);
+    AppRegistry&  r = fresh();
+    const AppInfo h = app("h", "HELP", /*order*/ 255);
+    const AppInfo a = app("a", "ALPHA");
+    const AppInfo z = app("z", "ZULU");
+    r.add(h, never); r.add(a, never); r.add(z, never);
     r.sort();
 
     char got[128];
@@ -127,11 +128,12 @@ void test_a_higher_order_goes_to_the_bottom(void) {
 }
 
 void test_every_order_is_available_not_just_the_two_ends(void) {
-    AppRegistry& r = fresh();
-    r.add(app("d", "DELTA", 200), never);
-    r.add(app("a", "ALPHA", 10), never);
-    r.add(app("c", "CHARLIE", 100), never);
-    r.add(app("b", "BRAVO", 50), never);
+    AppRegistry&  r = fresh();
+    const AppInfo d = app("d", "DELTA", 200);
+    const AppInfo a = app("a", "ALPHA", 10);
+    const AppInfo c = app("c", "CHARLIE", 100);
+    const AppInfo b = app("b", "BRAVO", 50);
+    r.add(d, never); r.add(a, never); r.add(c, never); r.add(b, never);
     r.sort();
 
     char got[128];
@@ -140,10 +142,11 @@ void test_every_order_is_available_not_just_the_two_ends(void) {
 }
 
 void test_apps_sharing_an_order_fall_back_to_the_title(void) {
-    AppRegistry& r = fresh();
-    r.add(app("z", "ZEBRA", 10), never);
-    r.add(app("h", "HELP", 10), never);
-    r.add(app("a", "ALPHA"), never);
+    AppRegistry&  r = fresh();
+    const AppInfo z = app("z", "ZEBRA", 10);
+    const AppInfo h = app("h", "HELP", 10);
+    const AppInfo a = app("a", "ALPHA");
+    r.add(z, never); r.add(h, never); r.add(a, never);
     r.sort();
 
     char got[128];

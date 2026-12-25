@@ -10,6 +10,7 @@
 #include "core/AppManager.h"
 #include "core/AppRegistry.h"
 #include "core/Log.h"
+#include "core/Version.h"
 #include "services/ServiceHub.h"
 #include "services/SystemSettings.h"
 #include "ui/Theme.h"
@@ -64,6 +65,7 @@ void setup() {
     drawSplash();
     const uint32_t splashAt = millis();
     Serial.print(kSerialMark);
+    Serial.printf("v%s\n\n", sd::kVersion);
 
     SD_LOGI("boot", "StickDriver up: %d apps registered",
             static_cast<int>(sd::AppRegistry::instance().count()));

@@ -17,8 +17,8 @@
 //
 //  THE SELF-HEATING. Switched on after a spell in a drawer, every die reads the
 //  room, because nothing has been dissipated yet. The climb from there to the
-//  plateau is the board's own contribution, observed on every cold start. MOOD
-//  uses it to tell warmth the device made from warmth it was given.
+//  plateau is the board's own contribution, observed on every cold start. It
+//  separates warmth the device made from warmth it was given.
 //
 //  COLD READINGS. Self-heating only adds heat, so a die reading is an UPPER
 //  bound on the room. A die at 5 C proves a cold room; a die at 65 C proves

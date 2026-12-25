@@ -67,8 +67,7 @@ float RotationGauge::signedRate(const Vec3& accelG, const Vec3& gyroDps) const {
     switch (_mode) {
         case RotAxis::Vertical:
             // A clockwise turn seen from above is positive. Vec3.h alone
-            // defines this convention, so the two RF apps and this one share
-            // it.
+            // defines this convention, so every app shares it.
             return yawRateFrom(gyroDps, accelG);
         case RotAxis::X: return gyroDps.x;
         case RotAxis::Y: return gyroDps.y;

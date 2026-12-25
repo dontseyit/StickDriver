@@ -47,9 +47,9 @@ struct AppInfo {
     /// compute-bound work, where a lower clock saves nothing.
     uint16_t    cpuMhz   = 240;
     /// Seconds without a press or a pick-up before the panel dims. The default,
-    /// 0, uses the value set on SYSTEM's SETTINGS page. A tool the user listens
-    /// to without watching can set fewer seconds to save power. Blanking still
-    /// happens after the framework's fixed three minutes.
+    /// 0, uses the value set on SYSTEM's SCREEN page. A tool the user listens
+    /// to without watching can set fewer seconds to save power. The panel still
+    /// goes dark at the time set on that page.
     uint16_t    dimAfterSec = 0;
     uint16_t    accent   = 0;        ///< RGB565 accent, 0 = use the theme default
     bool        fullscreen = false;  ///< suppress the framework status bar/footer

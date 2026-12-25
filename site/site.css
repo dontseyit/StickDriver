@@ -63,6 +63,11 @@ kbd {
   border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; color: var(--text);
 }
 .dim { color: var(--dim); }
+.install {
+  font: 700 var(--step-0) var(--read); padding: 0.6em 1.2em; cursor: pointer;
+  color: var(--bg); background: var(--amber); border: 0; border-radius: 4px;
+}
+.install:hover { filter: brightness(1.1); }
 .small { font-size: var(--step--1); }
 .px { display: inline-block; vertical-align: middle; }
 .px svg { display: block; max-width: 100%; height: auto; }

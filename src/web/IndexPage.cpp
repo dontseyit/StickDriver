@@ -9,9 +9,11 @@
 //  The buttons are the registry's nav labels, so adding or removing a page
 //  needs no edit here.
 //
-//  The table shows uptime, battery, free memory, die temperatures and CPU clock
-//  as raw readings. Put interpretation, mood and history on /device.
+//  The table shows the firmware version, uptime, battery, free memory, die
+//  temperatures and CPU clock as raw readings. Put interpretation, mood and
+//  history on /device.
 // -----------------------------------------------------------------------------
+#include "core/Version.h"
 #include "mathx/Thermal.h"
 #include "mathx/Words.h"
 #include "services/PowerService.h"
@@ -45,6 +47,8 @@ void vitals(WebOut& o) {
     char  buf[32];
 
     o.put("<h2>DEVICE</h2><table>");
+
+    o.row("firmware", "%s", kVersion);
 
     sayDurationLong(millis() / 1000u, buf, sizeof(buf));
     o.row("up", "%s", buf);

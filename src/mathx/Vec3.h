@@ -89,8 +89,9 @@ inline Vec3 rotateFromTo(const Vec3& v, const Vec3& from, const Vec3& to) {
 /// reading and the measured up direction. A clockwise turn is positive.
 ///
 /// `up` points at the ceiling, so by the right-hand rule a positive rate about
-/// it is a counterclockwise turn, hence the negation. Both RF apps depend on
-/// this sign. Keep this the only copy of the convention.
+/// it is a counterclockwise turn, hence the negation. Every app that reads a
+/// turn about the vertical depends on this sign. Keep this the only copy of the
+/// convention.
 inline float yawRateFrom(const Vec3& gyro, const Vec3& up) {
     return -gyro.dot(up.normalized());
 }

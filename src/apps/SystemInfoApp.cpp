@@ -15,6 +15,7 @@
 #include "core/App.h"
 #include "core/AppManager.h"
 #include "core/AppRegistry.h"
+#include "core/Version.h"
 #include "mathx/Thermal.h"
 #include "services/ServiceHub.h"
 #include "services/SystemSettings.h"
@@ -215,7 +216,7 @@ public:
         row(c, y, "IMU",   "%s @ %.0f Hz", imu.sensorName(), imu.rateHz());    y += lh;
         row(c, y, "5V in", "%.2f V   boost %s", pwr.ext5vInVolts(),
             pwr.ext5vBoostOn() ? "on" : "off");                                 y += lh;
-        row(c, y, "Board", "%s", boardName());                                 y += lh;
+        row(c, y, "Board", "%s   fw %s", boardName(), kVersion);                                 y += lh;
         row(c, y, "Audio", "codec %s   amp %s   %u%%",
             M5.Speaker.isEnabled() ? "ok" : "NOT CFG",
             systemSettings().libraryMode()   ? "withheld"

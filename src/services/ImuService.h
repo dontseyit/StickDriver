@@ -39,8 +39,10 @@ public:
     /// aliasing.
     ///
     /// Accepts 100, 200, 400, 800 or 1600 and rounds down. The sensor keeps
-    /// its rate until a power cycle, so begin() and end() reset it to 100 Hz.
+    /// its rate until a power cycle, so begin(), end() and
+    /// AppManager::startApp() reset it to kDefaultHz.
     bool setSampleRate(uint16_t hz);
+    static constexpr uint16_t kDefaultHz = 100;
     uint16_t sampleRateHz() const { return _configuredHz; }
 
     const char* sensorName() const;
@@ -51,7 +53,7 @@ private:
     uint32_t _samples = 0;
     uint32_t _lastUs  = 0;
     float    _rateHz  = 0.0f;
-    uint16_t _configuredHz = 100;
+    uint16_t _configuredHz = kDefaultHz;
     uint8_t  _addr         = 0;   ///< probed by findBmi270(), 0 until found
     bool     _ok      = false;
 };

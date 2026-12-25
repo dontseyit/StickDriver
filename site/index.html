@@ -38,7 +38,7 @@
             <h3><span class="px" data-word="CONSOLE" data-font="2" data-scale="1" data-col="text" aria-hidden="true"></span><span class="sr">CONSOLE</span></h3>
             <span class="sub">this device, on a phone</span>
             <p>Raises its own WiFi network and serves this device to a phone: the numbers it reads, and a page per feature.</p>
-            <p><a href="console.html">Read the CONSOLE page</a></p>
+            <p><a href="https://github.com/dontseyit/stickdriver/blob/main/docs/user-guide.md#console">Read the CONSOLE guide</a></p>
           </div>
         </li>
         <li>
@@ -47,7 +47,7 @@
             <h3><span class="px" data-word="GAMES" data-font="2" data-scale="1" data-col="text" aria-hidden="true"></span><span class="sr">GAMES</span></h3>
             <span class="sub">tiny little games</span>
             <p>The list of games. Each is still an app of its own. Today it holds DIVERS, a formation shooter in the style of Galaxian (1979).</p>
-            <p><a href="games.html">Read the GAMES page</a></p>
+            <p><a href="https://github.com/dontseyit/stickdriver/blob/main/docs/user-guide.md#games">Read the GAMES guide</a></p>
           </div>
         </li>
         <li>
@@ -56,7 +56,7 @@
             <h3><span class="px" data-word="LEVEL" data-font="2" data-scale="1" data-col="text" aria-hidden="true"></span><span class="sr">LEVEL</span></h3>
             <span class="sub">inclinometer + protractor</span>
             <p>Two-axis tilt, a protractor for the angle between two faces, and a gyro gauge for turns gravity cannot see.</p>
-            <p><a href="level.html">Read the LEVEL page</a></p>
+            <p><a href="https://github.com/dontseyit/stickdriver/blob/main/docs/user-guide.md#level">Read the LEVEL guide</a></p>
           </div>
         </li>
         <li>
@@ -65,7 +65,7 @@
             <h3><span class="px" data-word="AUDIO" data-font="2" data-scale="1" data-col="text" aria-hidden="true"></span><span class="sr">AUDIO</span></h3>
             <span class="sub">sound tools</span>
             <p>The sound tools, in one list. Today it holds ANALYSER: live audio spectrum, waterfall and weighted level.</p>
-            <p><a href="audio.html">Read the AUDIO page</a></p>
+            <p><a href="https://github.com/dontseyit/stickdriver/blob/main/docs/user-guide.md#audio">Read the AUDIO guide</a></p>
           </div>
         </li>
         <li>
@@ -74,7 +74,7 @@
             <h3><span class="px" data-word="NOTES" data-font="2" data-scale="1" data-col="text" aria-hidden="true"></span><span class="sr">NOTES</span></h3>
             <span class="sub">read what you wrote</span>
             <p>The notes this device is holding, to read on the panel or hold up for somebody across a room. Writing them is CONSOLE's job.</p>
-            <p><a href="notes.html">Read the NOTES page</a></p>
+            <p><a href="https://github.com/dontseyit/stickdriver/blob/main/docs/user-guide.md#notes">Read the NOTES guide</a></p>
           </div>
         </li>
         <li>
@@ -83,7 +83,7 @@
             <h3><span class="px" data-word="SYSTEM" data-font="2" data-scale="1" data-col="text" aria-hidden="true"></span><span class="sr">SYSTEM</span></h3>
             <span class="sub">board vitals</span>
             <p>Board vitals, the dies as read, SCREEN for the panel, SETTINGS for the rest.</p>
-            <p><a href="system.html">Read the SYSTEM page</a></p>
+            <p><a href="https://github.com/dontseyit/stickdriver/blob/main/docs/user-guide.md#system">Read the SYSTEM guide</a></p>
           </div>
         </li>
         <li>
@@ -92,10 +92,26 @@
             <h3><span class="px" data-word="HELP" data-font="2" data-scale="1" data-col="text" aria-hidden="true"></span><span class="sr">HELP</span></h3>
             <span class="sub">what each tool is for</span>
             <p>A page per tool: what it is, how it is driven, and what will catch you out.</p>
-            <p><a href="help.html">Read the HELP page</a></p>
+            <p><a href="https://github.com/dontseyit/stickdriver/blob/main/docs/user-guide.md#help">Read the HELP guide</a></p>
           </div>
         </li>
       </ul>
+
+      <h2 id="flash">Flash from the browser</h2>
+      <p>The flasher needs Chrome or Edge on a computer and a USB-C cable. It installs the latest release with no toolchain.</p>
+      <div id="flasher">
+        <esp-web-install-button manifest="firmware/manifest.json">
+          <button slot="activate" class="install">Flash StickDriver <span id="fw-version"></span></button>
+          <span slot="unsupported" class="dim">This browser cannot flash a device. Open this page in Chrome or Edge on a computer.</span>
+          <span slot="not-allowed" class="dim">Flashing works only on an <code>https://</code> page.</span>
+        </esp-web-install-button>
+      </div>
+      <ol>
+        <li>Connect the stick, press the button and select the stick's port.</li>
+        <li>On the first install, let the installer erase the device.</li>
+        <li>To keep your settings, calibration and notes on an update, leave the device unerased.</li>
+      </ol>
+      <p>To make a missing port appear, hold the side button for about two seconds, until the green LED blinks. To restart a stick that stays dark after flashing, click the side button once.</p>
 
       <h2 id="build">Build and flash</h2>
       <p>Install <a href="https://platformio.org/install/cli">PlatformIO</a>, connect the stick over USB-C, then run:</p>
@@ -115,6 +131,7 @@ SD_REGISTER_APP(MyApp, kInfo)</pre>
     <footer class="hints" id="hints"></footer>
   </main>
 </div>
+<script type="module" src="https://unpkg.com/esp-web-tools@10.5.2/dist/web/install-button.js?module"></script>
 <script src="fonts.js"></script>
 <script src="screen.js"></script>
 <script src="site.js"></script>

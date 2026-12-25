@@ -78,7 +78,7 @@ bool ImuService::begin() {
     M5.Imu.setCalibration(0, 0, 0);
     // The sensor keeps its rate until a power cycle. Reset it to the 100 Hz
     // that the level's and shock logger's filter constants assume.
-    setSampleRate(100);
+    setSampleRate(kDefaultHz);
     _samples = 0;
     _rateHz  = 0.0f;
     _lastUs  = micros();
@@ -87,7 +87,7 @@ bool ImuService::begin() {
 }
 
 void ImuService::end() {
-    setSampleRate(100);
+    setSampleRate(kDefaultHz);
     _ok = false;
 }
 

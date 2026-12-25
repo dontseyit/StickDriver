@@ -68,6 +68,9 @@ void AppManager::startApp(const AppEntry& e) {
     // this app has just claimed. Every start sets it, like rotation, so the next
     // app never inherits a raised clock.
     setCpuFrequencyMhz(e.info->cpuMhz);
+    // The IMU stays up between two apps that both hold it, so its rate resets
+    // here too, like the clock.
+    services().imu().setSampleRate(ImuService::kDefaultHz);
 
     services().applyCaps(e.info->needs);
 

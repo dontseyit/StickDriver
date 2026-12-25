@@ -4,14 +4,15 @@
 
 const REPO = 'https://github.com/dontseyit/stickdriver';
 
-// Pages in reading order: the overview, then the apps in launcher order. The
-// footer links each page to its neighbours.
+// The overview, then each app's section of the user guide in launcher order.
+// The footer links the overview to its neighbour.
 const PAGES = [
   { href: 'index.html', title: 'Overview', accent: T.amber },
-  ...APPS.map((a) => ({ href: `${a.id}.html`, title: a.title, accent: a.accent, app: a.id })),
+  ...APPS.map((a) => ({ href: `${REPO}/blob/main/docs/user-guide.md#${a.id}`, title: a.title, accent: a.accent, app: a.id })),
 ];
 
 const FRAMEWORK = [
+  ['User guide', 'user-guide.md'], ['Roadmap', 'roadmap.md'],
   ['Writing apps', 'writing-apps.md'], ['Architecture', 'architecture.md'],
   ['Theme', 'theme.md'], ['The device', 'device.md'],
 ];
@@ -60,11 +61,12 @@ function buildNav() {
   aside.innerHTML = `<details id="menu"><summary>Pages</summary>
     <div><h2>Start</h2><nav>
       ${row('Overview', 'index.html', null, T.amber)}
+      ${row('Flash from the browser', 'index.html#flash')}
       ${row('Build and flash', 'index.html#build')}
       ${row('Write an app', 'index.html#write')}
     </nav></div>
     <div><h2>Apps, in launcher order</h2><nav>${apps}</nav></div>
-    <div><h2>Framework, on GitHub</h2><nav>${docs}</nav></div>
+    <div><h2>Docs, on GitHub</h2><nav>${docs}</nav></div>
   </details>`;
   // The menu stays open beside the page, and folds above it on a phone.
   const wide = matchMedia('(min-width: 821px)');
@@ -88,10 +90,23 @@ function drawWords() {
     el.innerHTML = wordSvg(el.dataset.word, +el.dataset.font, T[el.dataset.col], +el.dataset.scale);
 }
 
+/** Shows the version the flasher installs. A site with no release has no manifest. */
+function showFirmware() {
+  const version = document.getElementById('fw-version');
+  if (!version) return;
+  fetch('firmware/manifest.json')
+    .then((r) => (r.ok ? r.json() : Promise.reject()))
+    .then((m) => { version.textContent = m.version; })
+    .catch(() => {
+      document.getElementById('flasher').innerHTML = '<p class="dim">No release is published yet.</p>';
+    });
+}
+
 setFavicon();
 buildBar();
 buildNav();
 buildFooter();
 drawWords();
+showFirmware();
 const stick = document.getElementById('stick');
 if (stick) driveStick(stick);

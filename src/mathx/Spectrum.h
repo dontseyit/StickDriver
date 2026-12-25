@@ -62,4 +62,8 @@ int peakBin(const float* magDb, int bins, int firstBin);
 /// 1024 points and 16 kHz, far coarser than the peak can be located.
 float peakFrequency(const float* magDb, int bins, int firstBin, float binHz);
 
+/// Largest sample magnitude in `x`. A full-scale negative sample reads 32768,
+/// which no `int16_t` holds.
+int peakAbs(const int16_t* x, int n);
+
 }  // namespace sd

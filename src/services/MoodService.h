@@ -2,13 +2,12 @@
 // -----------------------------------------------------------------------------
 //  MoodService: the base's idle timer.
 //
-//  AppManager reports each press and each app start and stop, and apps report
-//  use. The full firmware builds a mood model from these calls. This version
-//  keeps only the time since the last press. AppManager dims the panel from
-//  idleSec(), and nothing else reads this service.
+//  Keeps the time since the last press or the last noteUse(). AppManager dims
+//  the panel from idleSec(), and nothing else reads this service.
 //
-//  Keep the signatures. Apps written for the full firmware then compile here
-//  unchanged, and a fuller implementation installs by replacing this file.
+//  AppManager also reports each app start and stop. Those calls do nothing
+//  here. Keep their signatures, so a service that models how the device is used
+//  installs by replacing this file.
 // -----------------------------------------------------------------------------
 #include "core/Event.h"
 
@@ -23,7 +22,9 @@ public:
     void tick(uint32_t nowMs) { (void)nowMs; }
 
     void noteInput(const InputEvent& ev);
-    void noteUse() {}
+    /// Restarts the idle clock for use without a press, such as a game steered
+    /// by tilting.
+    void noteUse();
     void noteAppStart(const char* id, const char* title) { (void)id; (void)title; }
     void noteAppStop() {}
     void holdSaves(bool on) { (void)on; }

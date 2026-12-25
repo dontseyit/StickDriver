@@ -11,7 +11,7 @@ follows one rule:
 
 ```
                   ┌───────────────────────────────────────────┐
-   apps/          │ LEVEL   SYSTEM   (RF)   (…)               │  one .cpp each
+   apps/          │ LEVEL   NOTES   SYSTEM   (…)              │  one directory each
                   ├───────────────────────────────────────────┤
    core/          │ AppManager   AppRegistry   App   Events   │  lifecycle
                   ├───────────────────────────────────────────┤
@@ -46,7 +46,7 @@ use whatever the static-initialisation order.
 Adding an app changes no existing file. There is no shared enum, switch
 statement or launcher list to edit. The launcher lists whatever the registry
 holds, and an app that names a `parent` appears in that parent's list instead,
-as the games do in GAMES and CALIBRATION does in SYSTEM.
+as the games do in GAMES.
 
 The factory builds an app on launch, and `AppManager` destroys it on exit. An
 app that is not running uses only the memory of its `AppInfo`. Keep anything
@@ -185,13 +185,16 @@ period.
 `AppInfo::cpuMhz` sets the core clock. `startApp()` applies it on every app
 start, before the capabilities, so one tool's clock never carries into the next
 and never changes under a radio that has just started. It defaults to 240 MHz.
+`startApp()` also resets the IMU to `ImuService::kDefaultHz`, so an app that
+raises the rate need not restore it.
 
 The launcher, HELP and GAMES use 160 MHz and idle at 27.6 mA instead of
 32.9 mA. APB stays at 80 MHz on the S3 at any core clock, so display SPI and I2S
 timing do not change.
 
-`dimAfterSec` sets when the panel dims. The default is 45 s. The panel blanks at
-three minutes, or one minute after the dim if that is later.
+`AppInfo::dimAfterSec` sets an app's own dim delay. The default, 0, uses the
+device setting. See
+[The backlight comes down on its own](#the-backlight-comes-down-on-its-own).
 
 The main loop runs on one thread and uses no locks. An app that needs
 concurrency can start its own FreeRTOS task.
@@ -265,4 +268,5 @@ The inclinometer suite checks the claims the level app makes:
 
 ## Adding a tool
 
-A tool is one file. See [writing-apps.md](writing-apps.md).
+A tool is one directory under `src/apps/`. See
+[writing-apps.md](writing-apps.md).

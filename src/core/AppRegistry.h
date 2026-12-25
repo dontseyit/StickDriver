@@ -16,7 +16,9 @@ public:
 
     static AppRegistry& instance();
 
+    /// Keeps a pointer to `info`, so `info` must outlive the registry.
     bool add(const AppInfo& info, AppFactory factory);
+    bool add(AppInfo&&, AppFactory) = delete;  ///< a temporary would dangle
 
     size_t          count() const { return _count; }
     const AppEntry& at(size_t i) const { return _entries[i]; }

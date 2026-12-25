@@ -1,0 +1,37 @@
+# Runs the host tests and builds the firmware on every push and pull request.
+name: CI
+
+on:
+  # Branches only. A version tag runs the Release workflow, which tests and
+  # builds as well.
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # The platform and its toolchains are about a gigabyte. platformio.ini
+      # pins every version, so its hash names the cache.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: platformio-${{ runner.os }}-${{ hashFiles('platformio.ini') }}
+      - run: pip install platformio==6.1.19
+      - name: Host tests
+        run: pio test -e native
+      - name: Firmware build
+        run: pio run -e sticks3

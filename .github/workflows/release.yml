@@ -1,0 +1,52 @@
+# Publishes a release when a version tag is pushed. The tag is "v" plus kVersion
+# in src/core/Version.h, and CHANGELOG.md needs a section for that version. The
+# Pages workflow then puts the release behind the site's flasher.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: platformio-${{ runner.os }}-${{ hashFiles('platformio.ini') }}
+      - run: pip install platformio==6.1.19
+      - name: Host tests
+        run: pio test -e native
+      # tools/flash_offsets.py writes .pio/build/sticks3/flasher during the build.
+      - name: Firmware build
+        run: pio run -e sticks3
+      - name: Check the tag against the version
+        run: |
+          version=$(python3 -c "import json; print(json.load(open('.pio/build/sticks3/flasher/manifest.json'))['version'])")
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match kVersion $version"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_ENV"
+      - name: Take the release notes from the changelog
+        run: |
+          awk -v h="## $version" '$0 == h {on = 1; next} /^## / {on = 0} on' CHANGELOG.md > notes.md
+          if ! grep -q '[^[:space:]]' notes.md; then
+            echo "::error::CHANGELOG.md has no section for $version"
+            exit 1
+          fi
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "$GITHUB_REF_NAME" --verify-tag
+          --title "StickDriver $version" --notes-file notes.md
+          .pio/build/sticks3/flasher/*

@@ -149,6 +149,12 @@ void test_a_weight_correction_follows_the_spectrum_shape() {
                              "low-frequency content should be heavily weighted down");
 }
 
+// A full-scale negative sample is the one that proves a capture clipped.
+void test_the_peak_counts_the_negative_rail() {
+    const int16_t frame[] = {1000, INT16_MIN, INT16_MAX, -5};
+    TEST_ASSERT_EQUAL_INT(32768, peakAbs(frame, 4));
+}
+
 // -----------------------------------------------------------------------------
 void setUp() {}
 void tearDown() {}
@@ -166,5 +172,6 @@ int main(int, char**) {
     RUN_TEST(test_a_weighting_rolls_off_the_bottom_end);
     RUN_TEST(test_a_weight_correction_is_window_independent);
     RUN_TEST(test_a_weight_correction_follows_the_spectrum_shape);
+    RUN_TEST(test_the_peak_counts_the_negative_rail);
     return UNITY_END();
 }

@@ -3,6 +3,7 @@
 //  Shared chrome and widgets. The framework draws the same status bar and
 //  footer for every app.
 // -----------------------------------------------------------------------------
+#include "core/Event.h"
 #include "ui/Canvas.h"
 
 namespace sd::ui {
@@ -67,6 +68,12 @@ public:
     void prev();
     int  selected() const { return _sel; }
     void select(int i);
+
+    /// The launcher's keys: B or its repeat moves on, a held A moves back, and
+    /// an A click opens the selection. A list whose B or held A already does
+    /// something else handles its own keys.
+    enum class Action : uint8_t { None, Moved, Opened };
+    Action handle(const InputEvent& ev);
 
     /// `provider` fills in the item for an index. The menu stores no items, so
     /// it can show a registry, a file list or a fixed array without copying.

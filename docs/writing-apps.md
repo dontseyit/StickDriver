@@ -1,9 +1,10 @@
 # Writing an app
 
-An app is one file, and adding it changes no other file in the tree.
+An app is one directory under `src/apps/`, and adding it changes no other file
+in the tree. A small app is a single `.cpp` in that directory.
 
 ```cpp
-// src/apps/RulerApp.cpp
+// src/apps/ruler/RulerApp.cpp
 #include "core/App.h"
 #include "services/ServiceHub.h"
 #include "ui/Widgets.h"
@@ -73,6 +74,10 @@ that bypasses those rules and can break another app. For a peripheral with no
 let the shell close your app. While a sub-screen of your own is open, consume
 `EvType::Back` and pop that sub-screen.
 
+**Give a list the launcher's keys.** Pass its events to `ui::ListMenu::handle()`:
+B moves on, a held A moves back and an A click opens. Use keys of your own only
+where B or a held A already does something else.
+
 **Draw the whole frame, every frame.** The shell clears the canvas before each
 `onDraw`, so nothing from the previous frame remains.
 
@@ -89,17 +94,18 @@ your app is correct.
 
 **Persist through `Settings`**, keyed by your `AppInfo::id`. Version your blobs
 with a magic number so `Settings` ignores an old record instead of misreading
-it.
+it. Start the struct with `magic` and `version` fields and read it with
+`Settings::getRecord()`.
 
 **Write your HELP page.** Fill in `what`, `how`, and in `care` the one thing the
 user must watch for. HELP renders whatever the registry holds, so there is no
-list to edit. Fit `what` in three lines, `how` in two and `care` in three, and
-check the fit with `python3 tools/help_fit.py`.
+list to edit. The three fields share nine lines of the panel. Check the fit with
+`python3 tools/help_fit.py`, which wraps each field as HELP draws it.
 
 ## Sub-screens
 
 For more than one view, switch on an enum inside `onDraw` / `onEvent`, as
-`SystemInfoApp` does with `Page::{Vitals, Thermal, Settings}`. Register a second
+`SystemInfoApp` does with its four pages. Register a second
 app only for a separate tool with its own launcher entry. `AppManager::launch()`
 keeps a navigation stack six deep.
 
@@ -113,9 +119,9 @@ its own `AppInfo`:
 ```
 
 The launcher skips any app with a parent, and the parent lists every app that
-names it. The new tool is still one file, and GAMES needs no edit. A child app
-declares its own hardware and has its own HELP page and settings. Back inside it
-returns to the parent through `AppManager`'s navigation stack.
+names it. The new tool is still one directory, and GAMES needs no edit. A child
+app declares its own hardware and has its own HELP page and settings. Back
+inside it returns to the parent through `AppManager`'s navigation stack.
 
 ## Timing
 
@@ -159,8 +165,8 @@ constexpr PageInfo kNotesPage{
 SD_REGISTER_PAGE(NotesPage, kNotesPage)
 ```
 
-`src/apps/notes/NotesPages.cpp` is the complete page, with a form and two POST
-targets. Deleting the file removes the route, the button and the footer link.
+[`src/apps/notes/NotesPages.cpp`](https://github.com/dontseyit/stickdriver/blob/main/src/apps/notes/NotesPages.cpp)
+on `main` is the complete page, with a form and two POST targets. Deleting the file removes the route, the button and the footer link.
 Follow four rules:
 
 1. **Use the feature's own path for everything it owns**, such as `/notes` with

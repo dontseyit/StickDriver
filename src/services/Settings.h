@@ -45,6 +45,15 @@ public:
     /// that changes size is therefore ignored.
     bool getBlob(const char* key, void* out, size_t len) const;
 
+    /// Reads a record that starts with `magic` and `version` fields. Returns
+    /// false unless the size, the magic and the version all match. A record of
+    /// the right size is still copied into `out`, so a caller can log it.
+    template <typename T>
+    bool getRecord(const char* key, T& out, uint32_t magic, uint16_t version) const {
+        return getBlob(key, &out, sizeof(out)) && out.magic == magic &&
+               out.version == version;
+    }
+
     /// Returns false and logs a warning when the write fails, like the setters
     /// above.
     bool putBlob(const char* key, const void* in, size_t len);

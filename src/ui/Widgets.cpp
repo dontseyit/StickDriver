@@ -94,6 +94,18 @@ void ListMenu::select(int i) {
     if (_count > 0) _sel = (i % _count + _count) % _count;
 }
 
+ListMenu::Action ListMenu::handle(const InputEvent& ev) {
+    if (ev.click(Btn::B) || (ev.type == EvType::Repeat && ev.btn == Btn::B)) {
+        next();
+        return Action::Moved;
+    }
+    if (ev.longPress(Btn::A)) {
+        prev();
+        return Action::Moved;
+    }
+    return ev.click(Btn::A) ? Action::Opened : Action::None;
+}
+
 void ListMenu::draw(Canvas& c, int top, int bottom, Provider provider, void* ctx,
                     uint16_t accent, const lgfx::IFont* titleFont) {
     if (_count == 0 || provider == nullptr) {

@@ -10,7 +10,7 @@
 //  A page calls open() to answer with an HTML document. A page that answers
 //  with a PNG, a CSV, a 404 or a redirect skips open() and gets no frame.
 //  open() writes the head, and the page writes its own <h1>, so a heading such
-//  as "RIDE 7" can depend on the request.
+//  as "NOTE 7" can depend on the request.
 //
 //  The console names no app. The front page is web/IndexPage.cpp, with the
 //  device's raw readings and a button per registered page. It answers at

@@ -48,18 +48,12 @@ public:
     }
 
     bool onEvent(const InputEvent& ev) override {
-        if (ev.click(Btn::B) || (ev.type == EvType::Repeat && ev.btn == Btn::B)) {
-            _menu.next();
-            return true;
+        const auto act = _menu.handle(ev);
+        if (act == ui::ListMenu::Action::Opened && _count > 0) {
+            s_lastLaunched = _index[_menu.selected()];
+            apps().launch(entry(_menu.selected()).info->id);
         }
-        if (ev.longPress(Btn::A)) { _menu.prev(); return true; }
-        if (ev.click(Btn::A)) {
-            if (_count > 0) {
-                s_lastLaunched = _index[_menu.selected()];
-                apps().launch(entry(_menu.selected()).info->id);
-            }
-            return true;
-        }
+        if (act != ui::ListMenu::Action::None) return true;
         return false;   // unconsumed Back returns to the launcher
     }
 

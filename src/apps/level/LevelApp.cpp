@@ -230,9 +230,8 @@ void LevelApp::loadCal() {
     _toneSrcIdx   = static_cast<uint8_t>(s.getInt("tonesrc", 0)) % 3;
 
     CalRecord rec{};
-    if (!s.getBlob("cal", &rec, sizeof(rec))) return;
-    if (rec.magic != kCalMagic || rec.version != kCalVersion) {
-        SD_LOGW("level", "ignoring calibration record v%u", rec.version);
+    if (!s.getRecord("cal", rec, kCalMagic, kCalVersion)) {
+        if (rec.magic != 0) SD_LOGW("level", "ignoring calibration record v%u", rec.version);
         return;
     }
     AxisCal cal;
@@ -446,13 +445,10 @@ bool LevelApp::onEvent(const InputEvent& ev) {
 
     // ---- in-app menu ---------------------------------------------------------
     if (_screen == Screen::Menu) {
-        if (ev.click(Btn::B) || (ev.type == EvType::Repeat && ev.btn == Btn::B)) {
-            _menu.next();
-            return true;
-        }
-        if (ev.longPress(Btn::A)) { _menu.prev(); return true; }
         if (ev.type == EvType::Back) { _screen = _menuFrom; return true; }
-        if (ev.click(Btn::A)) {
+        const auto act = _menu.handle(ev);
+        if (act == ui::ListMenu::Action::Moved) return true;
+        if (act == ui::ListMenu::Action::Opened) {
             switch (_menu.selected()) {
                 case kMenuHold:
                     _hold = !_hold;

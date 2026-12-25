@@ -169,19 +169,17 @@ public:
 private:
     // -- capture and analysis ------------------------------------------------
     void analyseFrame(const int16_t* frame) {
-        int16_t rawPeak = 0;
-        double  sumSq   = 0.0;
+        double sumSq = 0.0;
 
         for (int i = 0; i < kN; ++i) {
             const int16_t v = frame[i];
-            const int16_t a = static_cast<int16_t>(v < 0 ? -v : v);
-            if (a > rawPeak) rawPeak = a;
             const float f = v * (1.0f / 32768.0f);
             sumSq += static_cast<double>(f) * f;
             _re[i] = f * hannWindow(i, kN);
             _im[i] = 0.0f;
         }
-        _rawPeak = rawPeak;
+        const int rawPeak = peakAbs(frame, kN);
+        _rawPeak = static_cast<int16_t>(rawPeak > INT16_MAX ? INT16_MAX : rawPeak);
         _clipped = rawPeak >= 32000;
 
         fftRadix2(_re, _im, kN);

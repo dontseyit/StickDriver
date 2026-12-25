@@ -122,4 +122,14 @@ float peakFrequency(const float* magDb, int bins, int firstBin, float binHz) {
     return (static_cast<float>(k) + delta) * binHz;
 }
 
+int peakAbs(const int16_t* x, int n) {
+    int peak = 0;
+    for (int i = 0; i < n; ++i) {
+        const int v = x[i];  // negated as int, where -INT16_MIN fits
+        const int a = v < 0 ? -v : v;
+        if (a > peak) peak = a;
+    }
+    return peak;
+}
+
 }  // namespace sd

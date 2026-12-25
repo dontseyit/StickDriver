@@ -1,4 +1,5 @@
-# Publishes site/ to GitHub Pages. In the repository settings, set
+# Publishes site/ to GitHub Pages, with the latest release's firmware in
+# site/firmware/ for the flasher. In the repository settings, set
 # Pages > Build and deployment > Source to "GitHub Actions" once.
 name: Pages
 
@@ -6,6 +7,11 @@ on:
   push:
     branches: [main]
     paths: ["site/**", ".github/workflows/pages.yml"]
+  # A tag may not deploy to the github-pages environment. This event runs on
+  # the default branch, so a release reaches the site through it.
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
   workflow_dispatch:
 
 permissions:
@@ -19,12 +25,25 @@ concurrency:
 
 jobs:
   deploy:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+      # The browser fetches the firmware from the page's own origin, because
+      # release downloads carry no CORS header. Before the first release the
+      # site deploys without firmware, and the page says so.
+      - name: Add the latest release's firmware
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          latest=$(gh release list --exclude-drafts --exclude-pre-releases --limit 1 --json tagName --jq '.[].tagName')
+          if [ -n "$latest" ]; then
+            mkdir -p site/firmware
+            gh release download "$latest" --dir site/firmware
+          fi
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

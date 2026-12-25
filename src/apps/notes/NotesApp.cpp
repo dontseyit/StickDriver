@@ -75,12 +75,11 @@ public:
 
     bool onEvent(const InputEvent& ev) override {
         switch (_screen) {
-            case kList:
-                // Leave a held A to the framework. The list is the first
-                // screen, so the framework handles leaving it.
-                if (ev.click(Btn::B)) { _list.next(); return true; }
-                if (ev.click(Btn::A)) { open(); return true; }
-                return false;
+            case kList: {
+                const auto act = _list.handle(ev);
+                if (act == ui::ListMenu::Action::Opened) open();
+                return act != ui::ListMenu::Action::None;
+            }
 
             case kRead:
                 if (ev.longPress(Btn::A)) { _screen = kList; return true; }

@@ -616,7 +616,7 @@ const SCREENS = {
       ['Batt', '78 %  3.98 V'],
       ['IMU', 'BMI270 @ 10 Hz'],
       ['5V in', '0.00 V   boost off'],
-      ['Board', 'M5StickS3'],
+      ['Board', 'M5StickS3   fw 0.1.0'],
       ['Audio', 'codec ok   amp off   60%'],
       ['Up', '312 s'],
     ];

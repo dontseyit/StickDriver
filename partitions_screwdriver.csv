@@ -1,10 +1,8 @@
 # StickDriver partition table
 #
 # NVS has 84 KB here, against 20 KB in default_8MB.csv, and keeps one page free
-# for compaction. It holds MOOD (two 776-byte blobs rewritten every five
-# minutes), ROOMS (three 768-byte nights and a radio record), LEVEL,
-# CALIBRATION, the thermal plateau, and the WiFi driver's PHY calibration and
-# station config.
+# for compaction. It holds each app's settings and calibration, the thermal
+# plateau, and the WiFi driver's PHY calibration and station config.
 #
 # A full NVS breaks WiFi, and no error names NVS. nvs_set_blob returns
 # NOT_ENOUGH_SPACE for the PHY calibration, esp_wifi_set_mode fails with 0x1105,

@@ -79,9 +79,9 @@ bool bleAddressIsPrivate(bool randomType, uint8_t addrMsb);
 ///
 /// Frames are never sent under a virtual BSSID. The beacons that announce it
 /// carry the transmitting radio's address. A filter on received frames by a
-/// virtual BSSID (CSI in MOTION, the RSSI hunt in RF FINDER) therefore matches
-/// nothing, and both fail silently. MOTION shows a flat reading like a quiet
-/// room, and the hunt looks like a device out of range.
+/// virtual BSSID therefore matches nothing and fails silently. A CSI reading
+/// stays flat like a quiet room, and an RSSI hunt looks like a device out of
+/// range.
 bool wifiAddressIsVirtual(uint8_t macMsb);
 
 /// Computes the order MOTION lists access points in. Real radios come first,

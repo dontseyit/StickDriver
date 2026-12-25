@@ -4,8 +4,10 @@
 
 namespace sd {
 
-// idleSec() counts from begin() until the first press.
+// idleSec() counts from begin(), then from the last press or noteUse().
 void MoodService::begin() { _lastInputMs = millis(); }
+
+void MoodService::noteUse() { _lastInputMs = millis(); }
 
 void MoodService::noteInput(const InputEvent& ev) {
     (void)ev;
