@@ -5,10 +5,10 @@
  ▀▀▀    ▀    ▀▀▀   ▀▀▀  ▀   ▀ ▀▀▀▀  ▀   ▀  ▀▀▀    ▀   ▀▀▀▀▀ ▀   ▀
 ```
 
-A pocket firmware for [M5Stack StickS3](https://docs.m5stack.com/en/core/StickS3).
+A pocket firmware turns [M5Stack StickS3](https://docs.m5stack.com/en/core/StickS3) into an instrument.
 
-- **A pocket instrument.** It ships ready to go, with the launcher, web console, a system/diagnostics screen, and games.
-- **A framework.** It's a starting point if you'd rather build your own tools and develop further applications. 
+- It ships ready to go, with the launcher, web console, a system/diagnostics screen, and games.
+- It is a starting point if you'd rather build your own tools and develop further applications. 
 
 StickDriver implements a good firmware architecture for consistent and easy development of StickS3. Then it implements further apps as a multi-tool instrument. The hardware is already wired up and the implemented capabilities and service layer streamlines the development. So a new app can reach for a capability that's already arbitrated correctly. 
 
