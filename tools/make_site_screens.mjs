@@ -40,6 +40,15 @@ const SHOTS = [
   ['analyser-clip', 'analyser-level', '{ clip: true }'],
   ['analyser-cal', 'analyser-cal', '{}'],
   ['splash', 'splash', '{}'],
+  ['mines', 'mine', '{}'],
+  ['pix', 'pix', '{}'],
+  ['shake', 'folder', '{ folder: app("shake"), sel: 0 }'],
+  ['vibration', 'vibe', '{}'],
+  ['shock-log', 'shocklog', '{}'],
+  ['throw', 'throw', '{}'],
+  ['port', 'folder', '{ folder: app("port"), sel: 0 }'],
+  ['bus', 'i2c', '{}'],
+  ['sensors', 'sensors', '{}'],
 ];
 
 /** Parses an Adafruit GFX font header into the shape screen.js reads. */

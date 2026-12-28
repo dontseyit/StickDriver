@@ -84,7 +84,7 @@ public:
     }
     const char* hintB() const override {
         if (_cursor <= PortService::kLastAddr) return nullptr;
-        return "B scan again   hold B  back";
+        return "B rescan   hold B  back";
     }
 
     const char* badge() const override {

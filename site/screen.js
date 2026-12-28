@@ -185,9 +185,19 @@ function footer(s, a, b) {
   if (b) s.text(s.w - 4, y + 7, b, T.dim, 0, 'mr');
 }
 
-function listMenu(s, top, bot, items, sel, accent) {
+/** The first row a list draws, as mathx/ListWindow.h picks it from the last one. */
+function listWindowTop(sel, count, visible, top) {
+  if (count <= 0 || visible <= 0) return 0;
+  sel = Math.max(0, Math.min(sel, count - 1));
+  if (sel < top) top = sel;
+  if (sel >= top + visible) top = sel - visible + 1;
+  return Math.max(0, Math.min(top, count - visible));
+}
+
+/** Draws a list as ui::ListMenu does. `st.top` keeps the window between draws. */
+function listMenu(s, top, bot, items, sel, accent, st = {}) {
   const visible = Math.floor((bot - top) / 26);
-  const first = Math.max(0, sel - visible + 1);
+  const first = st.top = listWindowTop(sel, items.length, visible, st.top ?? 0);
   for (let row = 0; row < visible && first + row < items.length; row++) {
     const it = items[first + row], y = top + row * 26, on = first + row === sel;
     if (on) {
@@ -209,11 +219,20 @@ function listMenu(s, top, bot, items, sel, accent) {
 const APPS = [
   { id: 'console', title: 'CONSOLE', sub: 'this device, on a phone', accent: T.amber },
   { id: 'games', title: 'GAMES', sub: 'tiny little games', accent: T.ok,
-    children: [{ id: 'divers', title: 'DIVERS', sub: 'tilt to fly', accent: T.cyan }] },
+    children: [{ id: 'divers', title: 'DIVERS', sub: 'tilt to fly', accent: T.cyan },
+      { id: 'mine', title: 'MINES', sub: 'minesweeper, aimed by wrist', accent: T.ok },
+      { id: 'pix', title: 'PIX', sub: 'fill-a-pix, no guessing', accent: T.cyan }] },
   { id: 'level', title: 'LEVEL', sub: 'inclinometer + protractor', accent: T.cyan },
   { id: 'audio', title: 'AUDIO', sub: 'sound tools', accent: T.warn,
     children: [{ id: 'analyser', title: 'ANALYSER', sub: 'spectrum, waterfall, dBA', accent: T.cyan }] },
+  { id: 'shake', title: 'SHAKE', sub: 'accelerometer tools', accent: T.amber,
+    children: [{ id: 'shocklog', title: 'SHOCK LOG', sub: 'peak g logger / tilt alarm', accent: T.err },
+      { id: 'vibe', title: 'VIBRATION', sub: 'find what a machine is shaking at', accent: T.cyan }] },
+  { id: 'throw', title: 'THROW', sub: 'how high did that go', accent: T.amber },
   { id: 'notes', title: 'NOTES', sub: 'read what you wrote', accent: T.amber },
+  { id: 'port', title: 'PORT', sub: 'expansion port tools', accent: T.cyan,
+    children: [{ id: 'i2c', title: 'BUS', sub: 'what is on the bus', accent: T.cyan },
+      { id: 'sensors', title: 'SENSORS', sub: 'read what is plugged in', accent: T.ok }] },
   { id: 'system', title: 'SYSTEM', sub: 'board vitals', accent: T.cyan },
   { id: 'help', title: 'HELP', sub: 'what each tool is for', accent: T.cyan },
 ];
@@ -426,9 +445,9 @@ function trWrap(s, x, y, w, maxY, lineH, text, col, k = 1) {
 }
 
 /** listMenu with the title in FontTr, as NotesApp passes &ui::FontTr. */
-function trListMenu(s, top, bot, items, sel, accent) {
+function trListMenu(s, top, bot, items, sel, accent, st = {}) {
   const visible = Math.floor((bot - top) / 26);
-  const first = Math.max(0, sel - visible + 1);
+  const first = st.top = listWindowTop(sel, items.length, visible, st.top ?? 0);
   for (let row = 0; row < visible && first + row < items.length; row++) {
     const it = items[first + row], y = top + row * 26, on = first + row === sel;
     if (on) {
@@ -517,7 +536,7 @@ const SCREENS = {
   launcher: { w: 135, h: 240, draw(s, st) {
     s.clear();
     statusBar(s, 'STICKDRIVER', T.amber);
-    listMenu(s, 17, 226, APPS, st.sel ?? 2, T.amber);
+    listMenu(s, 17, 226, APPS, st.sel ?? 2, T.amber, st);
     footer(s, 'A open', 'B next');
   } },
 
@@ -525,7 +544,7 @@ const SCREENS = {
     const f = st.folder;
     s.clear();
     statusBar(s, f.title, f.accent);
-    listMenu(s, 17, 121, f.children, st.sel ?? 0, f.accent);
+    listMenu(s, 17, 121, f.children, st.sel ?? 0, f.accent, st);
     footer(s, 'A open', 'B next');
   } },
 
@@ -616,7 +635,7 @@ const SCREENS = {
       ['Batt', '78 %  3.98 V'],
       ['IMU', 'BMI270 @ 10 Hz'],
       ['5V in', '0.00 V   boost off'],
-      ['Board', 'M5StickS3   fw 0.1.0'],
+      ['Board', 'M5StickS3   fw 0.2.0'],
       ['Audio', 'codec ok   amp off   60%'],
       ['Up', '312 s'],
     ];
@@ -670,11 +689,11 @@ const SCREENS = {
     footer(s, 'A next - hold change', 'B settings');
   } },
 
-  // HELP on LEVEL's page, from LevelApp's AppInfo. 4/11 is the public build.
+  // HELP on LEVEL's page, from LevelApp's AppInfo. 4/21 is the public build.
   help: { w: 240, h: 135, draw(s) {
     const top = 14, maxY = s.h - 12;
     s.clear();
-    statusBar(s, 'HELP', T.cyan, '4/11', T.cyan);
+    statusBar(s, 'HELP', T.cyan, '4/21', T.cyan);
     s.text(6, top + 1, 'LEVEL', T.cyan, 2, 'tl');
     s.text(s.w - 6, top + 5, 'MEASURE', T.faint, 0, 'tr');
     s.hline(4, top + 19, s.w - 8, T.line);
@@ -856,7 +875,7 @@ const SCREENS = {
   notes: { w: 240, h: 135, draw(s, st) {
     s.clear();
     statusBar(s, 'NOTES', T.amber);
-    trListMenu(s, 14, 135 - 12, NOTES.map(noteRow), st.sel ?? 0, T.amber);
+    trListMenu(s, 14, 135 - 12, NOTES.map(noteRow), st.sel ?? 0, T.amber, st);
     footer(s, 'A read', 'B next   hold B back');
   } },
 
@@ -880,6 +899,156 @@ const SCREENS = {
       if (trWrap(s, 8, 10, s.w - 16, bottom, 16 * k, text, T.text, k).end <= bottom) break;
     }
     if (st.hint !== false) s.text(s.w >> 1, s.h - 6, 'any button returns', T.faint, 0, 'mc');
+  } },
+
+  // MINES' setup screen from MineApp::drawSetup, MEDIUM selected, two best times.
+  mine: { w: 240, h: 135, draw(s, st) {
+    const top = 15, sel = st.level ?? 1;
+    const levels = [['EASY', 16, '12% - room to breathe', '1:47'],
+      ['MEDIUM', 20, '15% - the classic', '3:12'], ['HARD', 27, '21% - expert density', null]];
+    s.clear();
+    statusBar(s, 'MINES', T.ok);
+    s.text(120, top + 6, 'HOLD A TO AIM, TAP A TO REVEAL', T.dim, 0, 'mc');
+    levels.forEach(([name, mines, , best], i) => {
+      const y = top + 24 + i * 24, on = i === sel;
+      if (on) {
+        s.rect(10, y - 10, 220, 21, T.surface);
+        s.frame(10, y - 10, 220, 21, T.ok);
+      }
+      s.text(20, y, name, on ? T.text : T.dim, 2);
+      s.text(100, y, `${mines} mines`, on ? T.dim : T.faint);
+      if (best) s.text(226, y, `best ${best}`, T.ok, 0, 'mr');
+    });
+    s.text(120, top + 96, levels[sel][2], T.faint, 0, 'mc');
+    footer(s, 'play', 'level');
+  } },
+
+  // PIX's first screen from PixApp::drawSetup: three puzzles solved, the fourth not started.
+  pix: { w: 240, h: 135, draw(s) {
+    const top = 15;
+    s.clear();
+    statusBar(s, 'PIX', T.cyan);
+    s.text(120, top + 8, '3 OF 40 SOLVED', T.dim, 0, 'mc');
+    s.text(120, top + 36, 'PUZZLE 4', T.text, 2, 'mc');
+    s.text(120, top + 58, 'not started', T.dim, 0, 'mc');
+    s.text(120, top + 80, 'a clue counts the shaded in its 3x3,', T.faint, 0, 'mc');
+    s.text(120, top + 92, 'itself included. no guessing, ever', T.faint, 0, 'mc');
+    footer(s, 'play', 'next');
+  } },
+
+  // VIBRATION against a motor turning near 49 Hz: 400 Hz sampling, 128 points,
+  // peak hold off. The amplitudes are invented.
+  vibe: { w: 240, h: 135, draw(s) {
+    const bins = 64, x0 = 4, y0 = 52, w = s.w - 8, h = 48, full = 82;
+    // Milli-g per bin: the shaft line, two harmonics and a floor from a fixed hash.
+    const lines = { 15: 61, 16: 82, 17: 20, 31: 24, 32: 11, 47: 9 };
+    const amp = (b) => {
+      const n = Math.sin(b * 12.9898) * 43758.5453;
+      return lines[b] ?? 1 + 2.5 * (n - Math.floor(n));
+    };
+    s.clear();
+    statusBar(s, 'VIBRATION', T.cyan);
+    s.text(6, 20, 'Z AXIS', T.cyan);
+    s.text(234, 20, '0-200 Hz   3.1 Hz bins', T.faint, 0, 'mr');
+    s.text(6, 40, '49.0 Hz', T.amber, 12);
+    s.text(108, 36, `${full} mg`, T.text);
+    s.text(108, 48, '2938 rpm', T.cyan);
+    // drawSpectrum(c, 4, 52, c.w() - 8, 48)
+    s.hline(x0, y0 + h, w, T.line);
+    for (let px = 0; px < w; px++) {
+      const b0 = px * bins / w | 0, b1 = Math.max(b0 + 1, (px + 1) * bins / w | 0);
+      let live = 0;
+      for (let b = Math.max(b0, 2); b < b1 && b < bins; b++) live = Math.max(live, amp(b));
+      const bar = live / full * h | 0;
+      if (bar > 0) s.vline(x0 + px, y0 + h - bar, bar, T.cyan);
+    }
+    s.text(x0 + w - 2, y0 + 6, `${full} mg`, T.faint, 0, 'mr');
+    for (let f = 0; f <= 200; f += 50) {
+      const x = 5 + (f / 200 * (s.w - 10) | 0);
+      s.vline(x, 100, 3, T.line);
+      s.text(Math.min(x, s.w - 14), 108, String(f), T.faint, 0, 'mc');
+    }
+    s.text(6, 118, 'rms  X 12  Y 19  Z 61 mg', T.dim);
+    footer(s, 'A axis', 'B peak hold');
+  } },
+
+  // SHOCK LOG armed in Shock mode at the default 2 g, three impacts in.
+  shocklog: { w: 240, h: 135, draw(s) {
+    const top = 18;
+    const log = [['00:42', '4.21 g', '30 ms', true], ['00:17', '2.36 g', '20 ms'], ['00:05', '3.08 g', '40 ms']];
+    s.clear();
+    statusBar(s, 'SHOCK LOG', T.err, 'ARMED', T.ok);
+    s.text(4, top + 4, 'PEAK', T.dim);
+    s.text(40, top + 6, '4.21 g', T.text, 12);
+    s.text(s.w - 4, top + 16, 'thr 2.0 g', T.faint, 0, 'mr');
+    s.hline(4, top + 24, s.w - 8, T.line);
+    s.rect(4, top + 28, 1.02 / 8 * (s.w - 8) | 0, 3, T.ok);   // the live magnitude, at rest
+    log.forEach(([at, peak, dur, drop], i) => {
+      const y = top + 38 + i * 11;
+      s.text(4, y, at, T.dim);
+      s.text(44, y, peak, T.text);
+      s.text(96, y, dur, T.faint);
+      if (drop) s.text(140, y, 'DROP', T.warn);
+    });
+    s.text(4, s.h - 12 - 8, `${log.length} events   100 Hz / 8 g sensor limit`, T.faint);
+    footer(s, 'A disarm', 'hold B  back');
+  } },
+
+  // THROW after the third throw of a session, below the session's best.
+  throw: { w: 240, h: 135, draw(s) {
+    const num = '1.24', tw = s.width(num, 24), x = ((s.w - tw) >> 1) - 10;
+    s.clear();
+    statusBar(s, 'THROW', T.amber, '3', T.cyan);
+    s.text(6, 22, 'caught', T.cyan, 2);
+    s.text(s.w - 6, 22, '3.1g up  6g down', T.faint, 0, 'mr');
+    s.text(x, 50, num, T.text, 24);
+    s.text(x + tw + 4, 58, 'm', T.dim);
+    s.text(s.w >> 1, 76, '1.01 s in the air', T.dim, 0, 'mc');
+    s.hline(4, 84, s.w - 8, T.line);
+    s.text(6, 94, 'best 1.37', T.dim);
+    s.text(s.w - 6, 94, 'record 1.62', T.faint, 0, 'mr');
+    s.text(s.w >> 1, 108, 'reads high if you catch it low', T.faint, 0, 'mc');
+    footer(s, 'A clear   hold A record', 'B every throw');
+  } },
+
+  // BUS with an ENV III unit on PORT.A. The address names the SHT3x as a guess,
+  // and the QMP6988 is named by its ID register.
+  i2c: { w: 240, h: 135, draw(s, st) {
+    const rows = [['0x44', 'SHT30 / SHT31 / SHT4x'], ['0x70', 'QMP6988', 'confirmed']];
+    const sel = st.sel ?? 0;
+    s.clear();
+    statusBar(s, 'BUS', T.cyan);
+    s.text(6, 22, `PORT.A  100 kHz  ${rows.length} found`, T.ok);
+    s.hline(4, 30, s.w - 8, T.line);
+    rows.forEach(([addr, name, state], i) => {
+      const y = 38 + i * 17, on = i === sel;
+      if (on) {
+        s.roundRect(2, y - 8, s.w - 4, 16, 3, T.surface);
+        s.rect(2, y - 8, 3, 16, T.cyan);
+      }
+      s.text(10, y, addr, on ? T.text : T.dim, 2);
+      s.text(58, y, name, !on ? T.faint : state ? T.ok : T.cyan);
+      if (state) s.text(58 + 8 * 6 + 4, y, state, T.faint);
+    });
+    footer(s, 'A next device', 'B registers');
+  } },
+
+  // SENSORS on the SHT3x of an ENV III unit, the first of its two parts.
+  sensors: { w: 240, h: 135, draw(s) {
+    const readings = [['Temperature', '22.4', 'C'], ['Humidity', '47', '%']];
+    const top = 36, rowH = (s.h - 12 - top) / readings.length | 0;
+    s.clear();
+    statusBar(s, 'SENSORS', T.ok, '1/2', T.ok);
+    s.text(6, 22, 'SHT3x', T.text, 2);
+    s.text(s.w - 6, 22, '0x44  by address', T.dim, 0, 'mr');
+    s.hline(4, 30, s.w - 8, T.line);
+    readings.forEach(([label, val, unit], k) => {
+      const y = top + rowH * k + (rowH >> 1);
+      s.text(6, y, label, T.dim);
+      s.text(s.w - 44, y, val, T.text, 18, 'mr');
+      s.text(s.w - 40, y, unit, T.dim, 2);
+    });
+    footer(s, 'A next sensor', 'B rescan   hold B  back');
   } },
 };
 

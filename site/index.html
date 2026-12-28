@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>StickDriver</title>
-<meta name="description" content="Firmware for the M5Stack StickS3: a spirit level, a sound analyser, a notepad and a game, on a base any new tool can build on.">
+<meta name="description" content="Firmware for the M5Stack StickS3: a spirit level, sound and vibration analysers, an I2C scanner, a notepad and games, on a base any new tool can build on.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Mono:wght@400;500&family=Atkinson+Hyperlegible+Next:ital,wght@0,400;0,700;1,400&display=swap">
@@ -46,7 +46,7 @@
           <div>
             <h3><span class="px" data-word="GAMES" data-font="2" data-scale="1" data-col="text" aria-hidden="true"></span><span class="sr">GAMES</span></h3>
             <span class="sub">tiny little games</span>
-            <p>The list of games. Each is still an app of its own. Today it holds DIVERS, a formation shooter in the style of Galaxian (1979).</p>
+            <p>The list of games. Each is still an app of its own. Today it holds DIVERS, a formation shooter in the style of Galaxian (1979), and two puzzles, MINES and PIX.</p>
             <p><a href="https://github.com/dontseyit/stickdriver/blob/main/docs/user-guide.md#games">Read the GAMES guide</a></p>
           </div>
         </li>
@@ -69,6 +69,24 @@
           </div>
         </li>
         <li>
+          <div class="screen"><img src="screens/vibration.svg" width="240" height="135" alt=""></div>
+          <div>
+            <h3><span class="px" data-word="SHAKE" data-font="2" data-scale="1" data-col="text" aria-hidden="true"></span><span class="sr">SHAKE</span></h3>
+            <span class="sub">accelerometer tools</span>
+            <p>The accelerometer instruments, in one list. Today it holds VIBRATION, a structural spectrum from 0 to 200 Hz with the peak in milli-g and rpm, and SHOCK LOG, a peak-g logger with timestamps or a tilt alarm.</p>
+            <p><a href="https://github.com/dontseyit/stickdriver/blob/main/docs/user-guide.md#shake">Read the SHAKE guide</a></p>
+          </div>
+        </li>
+        <li>
+          <div class="screen"><img src="screens/throw.svg" width="240" height="135" alt=""></div>
+          <div>
+            <h3><span class="px" data-word="THROW" data-font="2" data-scale="1" data-col="text" aria-hidden="true"></span><span class="sr">THROW</span></h3>
+            <span class="sub">how high did that go</span>
+            <p>Throw it up and catch it, and it tells you how high it went from its time in free fall.</p>
+            <p><a href="https://github.com/dontseyit/stickdriver/blob/main/docs/user-guide.md#throw">Read the THROW guide</a></p>
+          </div>
+        </li>
+        <li>
           <div class="screen"><img src="screens/notes.svg" width="240" height="135" alt=""></div>
           <div>
             <h3><span class="px" data-word="NOTES" data-font="2" data-scale="1" data-col="text" aria-hidden="true"></span><span class="sr">NOTES</span></h3>
@@ -78,11 +96,20 @@
           </div>
         </li>
         <li>
+          <div class="screen"><img src="screens/bus.svg" width="240" height="135" alt=""></div>
+          <div>
+            <h3><span class="px" data-word="PORT" data-font="2" data-scale="1" data-col="text" aria-hidden="true"></span><span class="sr">PORT</span></h3>
+            <span class="sub">expansion port tools</span>
+            <p>The expansion port tools, in one list. Today it holds BUS, a live I2C scan with candidate names and a register dump per device, and SENSORS, which reads whatever is plugged into PORT.A.</p>
+            <p><a href="https://github.com/dontseyit/stickdriver/blob/main/docs/user-guide.md#port">Read the PORT guide</a></p>
+          </div>
+        </li>
+        <li>
           <div class="screen"><img src="screens/system.svg" width="240" height="135" alt=""></div>
           <div>
             <h3><span class="px" data-word="SYSTEM" data-font="2" data-scale="1" data-col="text" aria-hidden="true"></span><span class="sr">SYSTEM</span></h3>
             <span class="sub">board vitals</span>
-            <p>Board vitals, the dies as read, SCREEN for the panel, SETTINGS for the rest.</p>
+            <p>Board vitals, the dies as read, SCREEN for the panel, SETTINGS for the rest. SETTINGS also opens CALIBRATION, which holds the constants this device had to be told and a speaker test.</p>
             <p><a href="https://github.com/dontseyit/stickdriver/blob/main/docs/user-guide.md#system">Read the SYSTEM guide</a></p>
           </div>
         </li>
