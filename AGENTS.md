@@ -45,7 +45,7 @@ four hold for every change:
   `test/test_<name>/`.
 
 To change a file the base already ships under `src/core/`, `src/ui/`,
-`src/services/`, `src/mathx/` or `src/web/`, read
+`src/services/`, `src/sensors/`, `src/mathx/` or `src/web/`, read
 [CONTRIBUTING.md](CONTRIBUTING.md) first.
 
 ## Writing style

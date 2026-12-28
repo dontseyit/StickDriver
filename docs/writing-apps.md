@@ -141,6 +141,51 @@ The shell draws the status bar and footer. Your app supplies their content:
 
 Set `AppInfo::fullscreen = true` to hide both and draw on all 240×135 pixels.
 
+## Adding a sensor
+
+Each PORT.A part needs a sensor driver, one file in `src/sensors/`. The
+SENSORS app picks it up with no other change:
+
+```cpp
+constexpr SensorInfo kInfo{
+    .name  = "QMP6988",
+    .what  = "barometric pressure",
+    .addr  = {0x70, 0x56},   // the addresses it can appear on, two at most
+    .hasId = true,           // and how it proves it is really there
+    .idReg = 0xD1,
+    .idVal = 0x5C,
+};
+
+class Qmp6988Sensor : public SensorDriver {
+public:
+    bool begin(PortService&, uint8_t addr) override;      // configure it
+    void poll(PortService&, uint32_t nowMs) override;     // no blocking waits
+    int  readings(Reading* out, int max) const override;  // three at most
+    bool valid() const override;                          // false if unsure
+};
+
+SD_REGISTER_SENSOR(Qmp6988Sensor, kInfo)
+```
+
+[`src/sensors/Qmp6988Sensor.cpp`](https://github.com/dontseyit/stickdriver/blob/main/src/sensors/Qmp6988Sensor.cpp)
+on `main` is the complete driver. Follow four rules:
+
+1. **Put the arithmetic in `mathx/SensorMath` and test it on the host.** A
+   wrong conversion prints a plausible number indefinitely, and only a test
+   catches it. The tests are in `test/test_sensors/`.
+2. **Take the register sequence from the vendor's own driver**, and name the
+   source in a comment. Deviate only with a reason stated in a comment, as the
+   SHT3x driver does twice.
+3. **Return from `poll()` without blocking.** A part that needs 15 ms between
+   command and result records the wait in its own state and returns, without
+   calling `delay()`. `begin()` runs once and may block.
+4. **Make `valid()` return false when unsure.** If the part offers a checksum
+   or a status bit, check it and return false when it fails. The screen then
+   shows `---` in place of the reading.
+
+Set `hasId` only where the part has an identity register. Without one, the
+screen reports the part as identified by address.
+
 ## Adding a page to the console
 
 A feature with more to show than the 240×135 panel holds can add a web page

@@ -43,8 +43,8 @@ shows this table on the device.
 
 The launcher lists the apps. Press B to move the cursor and A to open an app.
 
-GAMES and AUDIO are folders. Hold B inside one of their apps to return to the
-folder, and hold B again to reach the launcher.
+GAMES, AUDIO, SHAKE and PORT are folders. Hold B inside one of their apps to
+return to the folder, and hold B again to reach the launcher.
 
 ## Screen
 
@@ -86,10 +86,39 @@ key. Every phone must then join again.
 
 ## GAMES
 
-GAMES holds DIVERS, a formation shooter in the style of Galaxian (1979).
+GAMES holds DIVERS, MINES and PIX.
+
+### DIVERS
+
+DIVERS is a formation shooter in the style of Galaxian (1979).
 
 Tilt the stick to move. The gun fires on its own, one bullet at a time. Press A
 to re-centre and hold A to pause. You have three lives.
+
+### MINES
+
+MINES is a mine-clearing puzzle in the style of Minesweeper, on a board of 16
+by 8 cells.
+
+On the setup screen, B selects 16, 20 or 27 mines and A starts a board. Hold A
+and turn the stick to move the cursor. It stays where it is when you release A.
+Press A to reveal a cell and B to flag it. Hold B to return to the setup screen.
+
+Press A on a number to reveal its unflagged neighbours, once its flags match
+the number. A wrong flag then sets off a mine, so flag with care.
+
+### PIX
+
+PIX holds 40 logic puzzles in the style of Fill-a-Pix. A clue counts the shaded
+cells in the 3×3 around it, its own cell included.
+
+On the first screen, B selects the next puzzle and A opens it. Hold A there to
+jump to the next unsolved puzzle. On the board, aim as in MINES. Press A to
+shade a cell and B to rule it out. A second press removes the mark.
+
+No puzzle needs a guess. A clue turns red when it can no longer come out right:
+remove the wrong mark and go on. PIX keeps the marks and the clock of the last
+puzzle you opened. The shaded cells form an abstract shape.
 
 ## LEVEL
 
@@ -151,6 +180,68 @@ The level is marked `approx` until you calibrate it:
 The Level view shows raw sample counts. A quiet room and a dead microphone
 therefore look different.
 
+## SHAKE
+
+SHAKE holds two tools that read the accelerometer.
+
+### VIBRATION
+
+VIBRATION shows how a surface vibrates, as a spectrum from 0 to 200 Hz. Press
+the stick against a printer frame, a motor mount or a fan shroud.
+
+The screen names the strongest frequency in Hz, its amplitude in milli-g and
+the same frequency as rpm. A motor or fan shakes once per turn, so the rpm
+figure is its speed. The bottom line gives the RMS of each axis.
+
+Press A to pick the axis. Press B to hold the peaks while you sweep. The screen
+updates about twice a second, because drawing pauses while the stick samples.
+
+Hold the stick firmly against the work, or you measure your own hand. A peak
+marked `at the limit` sits at the top of the band. A higher frequency can fold
+down to there and look real.
+
+### SHOCK LOG
+
+SHOCK LOG has two modes. A arms and disarms, and B swaps the mode while
+disarmed.
+
+| Mode | What it does |
+|---|---|
+| Shock | Logs each impact above the threshold: its time since arming, its peak g and its duration. `DROP` marks an impact that followed a free fall. |
+| Tilt | Remembers how the stick rests when armed. A two-tone alarm sounds when the stick is tilted past the threshold, and stays on until you disarm. |
+
+While disarmed, press A and B together to step the threshold. Shock offers 1.5,
+2, 3 and 5 g, and tilt offers 5°, 10°, 20° and 45°.
+
+The screen lists the five latest impacts. Arming in Shock mode starts a new
+log, and holding A while disarmed clears it. The log is kept in memory only, so
+leaving the app or switching the stick off loses it.
+
+The sensor samples at 100 Hz and reads up to 8 g. An impact shorter than about
+10 ms reads low, and a clipped one shows `>=8 g`. The tilt alarm makes no sound
+in [Library Mode](#library-mode).
+
+## THROW
+
+THROW measures how high you threw the stick, from its time in free fall. Throw
+it straight up and catch it. There is nothing to arm or press.
+
+The stick has a glass panel. Catch it over something soft the first few times.
+
+The screen shows the height in metres, the time in the air and the peak g of
+the throw and of the catch. It keeps the best throw of the session, and a
+record that survives a restart.
+
+Press B to list the last eight throws. Press A to clear the session. Hold A
+twice within four seconds to clear the record.
+
+The reading assumes you catch the stick at the height you released it. A catch
+30 cm lower reads about 15 % high on a 1 m throw.
+
+A drop is refused, and so is a flight shorter than 0.15 s or longer than 3 s.
+A throw that spun faster than 500 °/s is marked, because spin disturbs the
+timing.
+
 ## NOTES
 
 NOTES shows the notes the stick holds. You write them on your phone:
@@ -168,6 +259,48 @@ panel with the text. Hold A to return to the list.
 The panel draws ASCII and the Turkish letters. Every other character becomes
 `?`.
 
+## PORT
+
+PORT holds BUS and SENSORS, two tools for PORT.A, the four-pin Grove socket.
+Both read the socket as an I2C bus. The stick supplies 5 V on the socket while
+either tool is open, so never connect a unit that feeds 5 V into it.
+
+BUS lists each address that answers and scans again about once a second. A row
+shows the address and the parts that commonly use it. Those names are guesses.
+When a part's ID register identifies it, the row shows that one name instead,
+with `confirmed` if SENSORS can read the part and `no driver` if it cannot.
+
+Press A to move the cursor and B to read the registers of that device. In the
+register view, A turns the four pages and B reads them again. Hold B to return
+to the list.
+
+When nothing answers, the top line gives the reason:
+
+| Top line | What to do |
+|---|---|
+| `no pull-ups - port is empty` | Check that the plug is seated. |
+| `wired, nothing answering` | Try the other clock speed. |
+| `HELD LOW` | Choose *Free a stuck bus* in the menu. |
+
+Press A and B together for the menu. It sets the clock to 100 or 400 kHz,
+measures the wiring again and frees a stuck bus. It also switches to the
+stick's internal bus, where the IMU at `0x68` always answers.
+
+SENSORS shows one page of readings for each part it can read:
+
+| Part | M5Stack unit | Readings |
+|---|---|---|
+| SHT3x | ENV III | Temperature and humidity. |
+| QMP6988 | ENV III | Pressure, chip temperature and altitude. |
+| Ultrasonic | Ultrasonic I2C | Distance up to 4500 mm. |
+
+Press A for the next part and B to scan again. `---` in place of a number means
+the last reading failed its check or was out of range.
+
+The top line of a page says how SENSORS knows the part. `confirmed` means the
+part's ID register matched. `by address` means only the address matched, so
+another part on that address is read as this one.
+
 ## SYSTEM
 
 SYSTEM has four pages, and B cycles them.
@@ -177,7 +310,7 @@ SYSTEM has four pages, and B cycles them.
 | VITALS | Memory, battery, IMU rate, board name, firmware version and uptime. A plays a test beep. |
 | THERMAL | The chip temperatures and the heat the board made itself. Hold A forgets the learned warm-up. |
 | SCREEN | The brightness and the dim and sleep times. |
-| SETTINGS | Library Mode. |
+| SETTINGS | Library Mode, and the row that opens CALIBRATION. |
 
 On SCREEN and SETTINGS, A moves the cursor and hold A changes the row.
 
@@ -200,6 +333,28 @@ later than *dim after*, the panel goes dark without dimming first.
 
 Library Mode switches off every sound in every app. It stays on across a
 restart. The status bar shows a `LIB` tag while it is on.
+
+### CALIBRATION
+
+CALIBRATION holds the constants the device cannot measure by itself. Today
+that is the microphone offset, which turns the microphone's level into dB SPL.
+To open it, select its row on the SETTINGS page and hold A.
+
+In the list, B moves and A opens a row. A value reads `assumed` until you
+measure it.
+
+- **microphone:** place the stick beside a sound level meter, on the same
+  steady sound. Press A to raise the number and B to lower it until it matches
+  the meter. Press A and B together to apply.
+- **speaker:** a test for tracing a noise. B moves down its rows and A changes
+  the selected one. A noise that stops during the *quiet test* comes from the
+  display.
+
+The dial in [ANALYSER](#audio) sets the same microphone offset, so calibrate
+in either app. The value applied last is the one in use.
+
+Dial with single presses. Holding A on the microphone page returns the offset
+to its assumed value.
 
 ## HELP
 

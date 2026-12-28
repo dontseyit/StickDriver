@@ -17,6 +17,8 @@ follows one rule:
                   ├───────────────────────────────────────────┤
    ui/            │ Canvas   Widgets   Theme                  │  one look
                   ├───────────────────────────────────────────┤
+   sensors/       │ SensorRegistry   SHT3x   QMP6988   (…)    │  PORT.A drivers
+                  ├───────────────────────────────────────────┤
    services/      │ ServiceHub  Imu  Input  Power  Settings   │  owns hardware
                   ├───────────────────────────────────────────┤
    mathx/         │ Vec3  Thermal  ButtonGrammar  WifiQr      │  no hardware
@@ -46,7 +48,7 @@ use whatever the static-initialisation order.
 Adding an app changes no existing file. There is no shared enum, switch
 statement or launcher list to edit. The launcher lists whatever the registry
 holds, and an app that names a `parent` appears in that parent's list instead,
-as the games do in GAMES.
+as the games do in GAMES and CALIBRATION does in SYSTEM.
 
 The factory builds an app on launch, and `AppManager` destroys it on exit. An
 app that is not running uses only the memory of its `AppInfo`. Keep anything
@@ -135,6 +137,24 @@ Keep `cfg.internal_spk` and `internal_mic` true, as [main.cpp](../src/main.cpp)
 does. `M5.begin()` then configures the speaker and microphone without starting
 them, and `ServiceHub` still claims power on demand. If they are false, the I2S pins are
 never set, and a later `Speaker.begin()` makes no sound and reports no error.
+
+### Sensors register themselves too
+
+Each PORT.A part has a sensor driver in `src/sensors/`, in a second registry
+shaped like the app registry. A driver is one file ending in
+`SD_REGISTER_SENSOR`. The SENSORS app pages through the drivers that found their
+hardware. The layer ships on `main`, with the PORT apps.
+
+`SensorRegistry::identify()` treats an I2C address as a guess, since 0x68 is an
+accelerometer on one module and a clock on another. Where a part has an identity
+register, the registry reads it, and the driver is built only when the value
+matches. The screen shows a part without one as identified "by address", in
+those words.
+
+A driver includes `services/PortService.h` and `mathx/`, and only apps include
+`sensors/Sensor.h`.
+
+See [writing-apps.md](writing-apps.md#adding-a-sensor).
 
 ### Pages register themselves too
 
@@ -248,6 +268,12 @@ length, and each record carries a magic number and a version, so a struct that
 changes shape is ignored instead of misread.
 
 ---
+
+### Sensor conversions live in mathx
+
+Sensor conversions live in `mathx/SensorMath` and have unit tests on the host.
+A wrong conversion prints a plausible number with no sign of error, so only a
+test catches it.
 
 ## Testing
 

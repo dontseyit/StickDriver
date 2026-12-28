@@ -13,7 +13,8 @@ without Arduino, so the host tests can reach it.
 ## The base
 
 An export from a private tree generates `src/core/`, `src/ui/`,
-`src/services/`, `src/mathx/`, `src/web/` and the apps that ship with the base.
+`src/services/`, `src/sensors/`, `src/mathx/`, `src/web/` and the apps that
+ship with the base.
 The next release replaces a commit made to those files here.
 
 Send changes to them as a pull request anyway. They are applied to the private

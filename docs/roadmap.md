@@ -3,23 +3,7 @@
 This page lists what the project plans to publish, in rough order. It gives no
 dates.
 
-## Next apps
-
-These apps already run on the author's device and are being prepared for
-release. BUS and SENSORS come first, because PORT.A has no published app yet.
-
-| App | Listed in | What it does |
-|---|---|---|
-| BUS | PORT | Scans the expansion port and names the I2C parts that answer. |
-| SENSORS | PORT | Reads the parts plugged into PORT.A, one page per part. |
-| MINES | GAMES | Minesweeper, aimed by turning the wrist. |
-| PIX | GAMES | Fill-a-Pix puzzles that never need a guess. |
-| VIBRATION | SHAKE | Shows a 0 to 200 Hz spectrum from the accelerometer. It also works as a contact tachometer. |
-| THROW | launcher | Measures how high you threw the stick, from its time in free fall. |
-| SHOCK LOG | SHAKE | Logs peak g with timestamps, or sounds an alarm when the stick moves. |
-| CALIBRATION | SYSTEM | Lists every constant the device was told, starting with the microphone offset. |
-
-## Later apps
+## Apps
 
 These apps need more work before release, and some wait on a licence question.
 

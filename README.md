@@ -60,9 +60,17 @@ It ships the below apps today:
 
 - CONSOLE: Web interface served through device AP. Holds system information, logs, and configuration.
 - DIVERS: A formation shooter game inspired by Galaxian (1979).
+- MINES: A mine-clearing puzzle inspired by Minesweeper, aimed by turning the wrist.
+- PIX: Logic puzzles inspired by Fill-a-Pix that never need a guess.
 - ANALYSER: Live audio spectrum, waterfall and A-weighted level from the built-in microphone.
+- CALIBRATION: The microphone offset, set against a reference meter, and a speaker test. Listed in SYSTEM.
 - LEVEL: A classic level app. Two-axis tilt to about 0.1°, a protractor, and a gyro gauge.
+- VIBRATION: A 0 to 200 Hz spectrum from the accelerometer, with the peak in milli-g and rpm.
+- SHOCK LOG: Logs peak g with timestamps, or sounds an alarm when the stick is moved.
+- THROW: Measures how high you threw the stick, from its time in free fall.
 - NOTES: Notes on the stick screen.
+- BUS: An I2C scanner for the expansion port, with a register dump and a wiring check.
+- SENSORS: Reads the ENV III and Ultrasonic I2C units on the expansion port.
 
 <p>
   <img src="site/screens/level.svg" width="240" alt="The LEVEL screen">
@@ -75,15 +83,15 @@ I still run a larger private version on my own device, testing and developing ma
 | Capability | Framework | In use today |
 |---|---|---|
 | Display | ready | every app |
-| IMU (accel + gyro) | ready | LEVEL, DIVERS, SYSTEM |
+| IMU (accel + gyro) | ready | LEVEL, DIVERS, MINES, PIX, VIBRATION, SHOCK LOG, THROW, SYSTEM |
 | Buttons (click / hold / chord) | ready | every app |
 | Battery & power | ready | status bar |
 | WiFi — device's own access point | ready | CONSOLE |
 | WiFi — joining your network | **not yet** | see below |
 | Bluetooth scanning | ready (service) | no shipped app yet |
-| Speaker | ready (service) | LEVEL, SYSTEM |
-| Microphone | ready (service) | ANALYSER |
-| PORT.A / EXT_5V (Grove, Hat) | ready (service) | no shipped app yet |
+| Speaker | ready (service) | LEVEL, SHOCK LOG, SYSTEM, CALIBRATION |
+| Microphone | ready (service) | ANALYSER, CALIBRATION |
+| PORT.A / EXT_5V (Grove, Hat) | ready (service) | BUS, SENSORS |
 | Infrared LED + receiver | capability rules only | driver on the [roadmap](docs/roadmap.md) |
 
 **On WiFi specifically:** StickDriver doesn't join a network, because it was meant to work off the grid, it only has a web console through its AP for debugging and configuration. Adding the ability to join a network is on the [roadmap](docs/roadmap.md).

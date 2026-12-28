@@ -12,7 +12,7 @@
 //  Levels are dBFS plus an offset, and the app shows SPL once the offset is
 //  set. A+B opens a dial: enter what a reference meter reads, and the app
 //  stores the difference in services/Calibration.h. Every app that reads the
-//  microphone uses that offset.
+//  microphone uses that offset. CALIBRATION, in SYSTEM, sets the same offset.
 // -----------------------------------------------------------------------------
 #include "core/App.h"
 #include "core/Psram.h"
