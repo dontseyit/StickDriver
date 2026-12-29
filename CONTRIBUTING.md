@@ -25,5 +25,5 @@ as they are.
 ## License
 
 Contributions are accepted under the project's license: GPL-3.0-or-later with
-the linking permission in [LICENSE](LICENSE). Send only code you have the right
-to license this way.
+the linking permission in the [README](README.md#license). Send only code you
+have the right to license this way.

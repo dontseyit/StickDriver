@@ -125,6 +125,8 @@ If you want to send code, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
-The code is GPL-3.0-or-later, with an added permission to link Espressif's precompiled libraries. See [LICENSE](LICENSE). Releases up to 0.2.0 stay under the MIT license.
+Copyright (C) 2026 Seyit Zor. The code is GPL-3.0-or-later. See [LICENSE](LICENSE). Releases up to 0.2.0 stay under the MIT license.
+
+As an additional permission under section 7 of the GPL, you may link the firmware with the precompiled libraries Espressif ships in ESP-IDF and arduino-esp32, and distribute the result without the source of those libraries.
 
 The StickDriver name and the banner are not part of the license. Fork the firmware and build on it, name it your own.
