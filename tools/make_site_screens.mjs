@@ -1,18 +1,22 @@
 #!/usr/bin/env node
 // Writes site/screens/*.svg, the screen redraws the docs site and the README
 // show. It runs site/screen.js with the firmware's FreeSansBold fonts read from
-// M5GFX, so build the firmware once first. Then run:
+// M5GFX, so build the firmware once first. Then run it from the repository
+// root, where .pio/ is:
 //
 //   node tools/make_site_screens.mjs
 //
 // The font stays out of the repository. GNU FreeFont is GPL, and only the
 // rendered pixels land in the SVG files.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 
 const FONTS = '.pio/libdeps/sticks3/M5GFX/src/lgfx/Fonts/GFXFF';
 const SIZES = [12, 18, 24];
-const OUT = 'site/screens';
+// The site sits beside this script in both trees, so it is found from here.
+const SITE = fileURLToPath(new URL('../site/', import.meta.url));
+const OUT = `${SITE}screens`;
 
 // The file name, the screen, and the state it is drawn in.
 const SHOTS = [
@@ -32,23 +36,34 @@ const SHOTS = [
   ['divers-over', 'divers-over', '{}'],
   ['level-protractor', 'level-protractor', '{}'],
   ['level-rotation', 'level-rotation', '{}'],
-  ['audio', 'folder', '{ folder: app("audio"), sel: 0 }'],
   ['notes-read', 'notes-read', '{}'],
   ['notes-big', 'notes-big', '{}'],
   ['analyser-waterfall', 'analyser-waterfall', '{}'],
   ['analyser-level', 'analyser-level', '{}'],
   ['analyser-clip', 'analyser-level', '{ clip: true }'],
   ['analyser-cal', 'analyser-cal', '{}'],
-  ['splash', 'splash', '{}'],
   ['mines', 'mine', '{}'],
   ['pix', 'pix', '{}'],
-  ['shake', 'folder', '{ folder: app("shake"), sel: 0 }'],
   ['vibration', 'vibe', '{}'],
   ['shock-log', 'shocklog', '{}'],
   ['throw', 'throw', '{}'],
-  ['port', 'folder', '{ folder: app("port"), sel: 0 }'],
   ['bus', 'i2c', '{}'],
   ['sensors', 'sensors', '{}'],
+  ['mines-board', 'mine-board', '{}'],
+  ['pix-board', 'pix-board', '{}'],
+  ['calibration', 'calib', '{}'],
+  ['calibration-mic', 'calib-mic', '{}'],
+  ['calibration-speaker', 'calib-speaker', '{}'],
+  ['system-settings', 'system-settings', '{}'],
+  ['level-reversal', 'level-reversal', '{}'],
+  ['bus-registers', 'i2c-regs', '{}'],
+  ['bus-empty', 'i2c', '{ empty: true }'],
+  ['shock-log-tilt', 'shocklog', '{ tilt: true }'],
+  ['throw-list', 'throw-list', '{}'],
+  ['sensors-qmp6988', 'sensors', '{ part: 1 }'],
+  ['ruler-empty', 'ruler', '{}'],
+  ['ruler-mm', 'ruler', '{ text: "mm" }'],
+  ['ruler-inch', 'ruler', '{ text: "inch", hint: "A mm" }'],
 ];
 
 /** Parses an Adafruit GFX font header into the shape screen.js reads. */
@@ -68,8 +83,8 @@ function gfxFont(path) {
 
 const code = [
   `const FONT_GFX = ${JSON.stringify(Object.fromEntries(SIZES.map((pt) => [pt, gfxFont(`${FONTS}/FreeSansBold${pt}pt7b.h`)])))};`,
-  readFileSync('site/fonts.js', 'utf8'),
-  readFileSync('site/screen.js', 'utf8'),
+  readFileSync(`${SITE}fonts.js`, 'utf8'),
+  readFileSync(`${SITE}screen.js`, 'utf8'),
   'const app = (id) => APPS.find((a) => a.id === id);',
   `[${SHOTS.map(([file, name, st]) => `[${JSON.stringify(file)}, screenSvg(${JSON.stringify(name)}, ${st})]`).join(',')}]`,
 ].join('\n');
@@ -77,5 +92,5 @@ const code = [
 mkdirSync(OUT, { recursive: true });
 for (const [file, svg] of vm.runInNewContext(code)) {
   writeFileSync(`${OUT}/${file}.svg`, svg + '\n');
-  console.log(`wrote ${OUT}/${file}.svg  ${svg.length} bytes`);
+  console.log(`wrote site/screens/${file}.svg  ${svg.length} bytes`);
 }

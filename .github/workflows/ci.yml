@@ -31,6 +31,9 @@ jobs:
           path: ~/.platformio
           key: platformio-${{ runner.os }}-${{ hashFiles('platformio.ini') }}
       - run: pip install platformio==6.1.19
+      # The sandbox branch has no site and no docs index, so it has no such check.
+      - name: Docs and site checks
+        run: if [ -f tools/test_site_docs.mjs ]; then node tools/test_site_docs.mjs; fi
       - name: Host tests
         run: pio test -e native
       - name: Firmware build

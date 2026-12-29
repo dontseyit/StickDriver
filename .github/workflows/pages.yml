@@ -1,12 +1,12 @@
-# Publishes site/ to GitHub Pages, with the latest release's firmware in
-# site/firmware/ for the flasher. In the repository settings, set
+# Publishes site/ to GitHub Pages, with README.md and the docs beside it and
+# the latest release's firmware in site/firmware/ for the flasher. In the repository settings, set
 # Pages > Build and deployment > Source to "GitHub Actions" once.
 name: Pages
 
 on:
   push:
     branches: [main]
-    paths: ["site/**", ".github/workflows/pages.yml"]
+    paths: ["site/**", "docs/**", "README.md", ".github/workflows/pages.yml"]
   # A tag may not deploy to the github-pages environment. This event runs on
   # the default branch, so a release reaches the site through it.
   workflow_run:
@@ -44,6 +44,12 @@ jobs:
             mkdir -p site/firmware
             gh release download "$latest" --dir site/firmware
           fi
+      # The site's one page renders Markdown in the browser, so the files ship as
+      # they are: README.md is the overview, and docs/ holds every other page.
+      - name: Check the docs and their links
+        run: node tools/test_site_docs.mjs
+      - name: Add the README and the docs
+        run: cp README.md site/README.md && cp -r docs site/docs
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

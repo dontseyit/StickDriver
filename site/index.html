@@ -10,157 +10,58 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Mono:wght@400;500&family=Atkinson+Hyperlegible+Next:ital,wght@0,400;0,700;1,400&display=swap">
 <link rel="stylesheet" href="site.css">
 </head>
-<body data-page="index.html">
+<body>
+<!-- The one page of the site, and it holds no text of its own. With no ?p it
+     shows README.md, and with ?p=<route> the page docs/<route>.md. -->
 <div class="shell">
-  <aside id="nav"></aside>
-  <main>
-    <article>
-      <h1>Small tools for the M5Stack StickS3</h1>
-      <p class="intro">StickDriver is firmware for the StickS3, an ESP32-S3 stick with a 1.14-inch screen, two buttons, an IMU and a microphone. It runs one tool at a time from a launcher.</p>
-      <p>The base starts the hardware and shares it between apps. A new tool draws its screen and answers two buttons, and the base does the rest.</p>
-      <div class="hero">
-        <p class="dim small">Try the launcher here. Press <kbd>B</kbd> to move and <kbd>A</kbd> to open, and hold <kbd>B</kbd> to go back.</p>
-        <div class="stage" id="stick" tabindex="0" aria-label="StickS3 drawing. Press A or B.">
-          <div class="stick">
-            <div class="glass" aria-hidden="true"></div>
-            <button class="btn btn-a" data-btn="A" aria-label="Button A">A</button>
-            <button class="btn btn-b" data-btn="B" aria-label="Button B"><span>B</span></button>
-          </div>
-        </div>
-      </div>
-
-      <h2>The apps</h2>
-      <p class="dim">The project is in development. These apps are published today, and more are on the way. Each line quotes the app's own description, and each screen is redrawn from its draw code.</p>
-      <ul class="apps">
-        <li>
-          <div class="screen"><img src="screens/console.svg" width="240" height="135" alt=""></div>
-          <div>
-            <h3><span class="px" data-word="CONSOLE" data-font="2" data-scale="1" data-col="text" aria-hidden="true"></span><span class="sr">CONSOLE</span></h3>
-            <span class="sub">this device, on a phone</span>
-            <p>Raises its own WiFi network and serves this device to a phone: the numbers it reads, and a page per feature.</p>
-            <p><a href="https://github.com/dontseyit/stickdriver/blob/main/docs/user-guide.md#console">Read the CONSOLE guide</a></p>
-          </div>
-        </li>
-        <li>
-          <div class="screen"><img src="screens/games.svg" width="240" height="135" alt=""></div>
-          <div>
-            <h3><span class="px" data-word="GAMES" data-font="2" data-scale="1" data-col="text" aria-hidden="true"></span><span class="sr">GAMES</span></h3>
-            <span class="sub">tiny little games</span>
-            <p>The list of games. Each is still an app of its own. Today it holds DIVERS, a formation shooter in the style of Galaxian (1979), and two puzzles, MINES and PIX.</p>
-            <p><a href="https://github.com/dontseyit/stickdriver/blob/main/docs/user-guide.md#games">Read the GAMES guide</a></p>
-          </div>
-        </li>
-        <li>
-          <div class="screen"><img src="screens/level.svg" width="240" height="135" alt=""></div>
-          <div>
-            <h3><span class="px" data-word="LEVEL" data-font="2" data-scale="1" data-col="text" aria-hidden="true"></span><span class="sr">LEVEL</span></h3>
-            <span class="sub">inclinometer + protractor</span>
-            <p>Two-axis tilt, a protractor for the angle between two faces, and a gyro gauge for turns gravity cannot see.</p>
-            <p><a href="https://github.com/dontseyit/stickdriver/blob/main/docs/user-guide.md#level">Read the LEVEL guide</a></p>
-          </div>
-        </li>
-        <li>
-          <div class="screen"><img src="screens/analyser.svg" width="240" height="135" alt=""></div>
-          <div>
-            <h3><span class="px" data-word="AUDIO" data-font="2" data-scale="1" data-col="text" aria-hidden="true"></span><span class="sr">AUDIO</span></h3>
-            <span class="sub">sound tools</span>
-            <p>The sound tools, in one list. Today it holds ANALYSER: live audio spectrum, waterfall and weighted level.</p>
-            <p><a href="https://github.com/dontseyit/stickdriver/blob/main/docs/user-guide.md#audio">Read the AUDIO guide</a></p>
-          </div>
-        </li>
-        <li>
-          <div class="screen"><img src="screens/vibration.svg" width="240" height="135" alt=""></div>
-          <div>
-            <h3><span class="px" data-word="SHAKE" data-font="2" data-scale="1" data-col="text" aria-hidden="true"></span><span class="sr">SHAKE</span></h3>
-            <span class="sub">accelerometer tools</span>
-            <p>The accelerometer instruments, in one list. Today it holds VIBRATION, a structural spectrum from 0 to 200 Hz with the peak in milli-g and rpm, and SHOCK LOG, a peak-g logger with timestamps or a tilt alarm.</p>
-            <p><a href="https://github.com/dontseyit/stickdriver/blob/main/docs/user-guide.md#shake">Read the SHAKE guide</a></p>
-          </div>
-        </li>
-        <li>
-          <div class="screen"><img src="screens/throw.svg" width="240" height="135" alt=""></div>
-          <div>
-            <h3><span class="px" data-word="THROW" data-font="2" data-scale="1" data-col="text" aria-hidden="true"></span><span class="sr">THROW</span></h3>
-            <span class="sub">how high did that go</span>
-            <p>Throw it up and catch it, and it tells you how high it went from its time in free fall.</p>
-            <p><a href="https://github.com/dontseyit/stickdriver/blob/main/docs/user-guide.md#throw">Read the THROW guide</a></p>
-          </div>
-        </li>
-        <li>
-          <div class="screen"><img src="screens/notes.svg" width="240" height="135" alt=""></div>
-          <div>
-            <h3><span class="px" data-word="NOTES" data-font="2" data-scale="1" data-col="text" aria-hidden="true"></span><span class="sr">NOTES</span></h3>
-            <span class="sub">read what you wrote</span>
-            <p>The notes this device is holding, to read on the panel or hold up for somebody across a room. Writing them is CONSOLE's job.</p>
-            <p><a href="https://github.com/dontseyit/stickdriver/blob/main/docs/user-guide.md#notes">Read the NOTES guide</a></p>
-          </div>
-        </li>
-        <li>
-          <div class="screen"><img src="screens/bus.svg" width="240" height="135" alt=""></div>
-          <div>
-            <h3><span class="px" data-word="PORT" data-font="2" data-scale="1" data-col="text" aria-hidden="true"></span><span class="sr">PORT</span></h3>
-            <span class="sub">expansion port tools</span>
-            <p>The expansion port tools, in one list. Today it holds BUS, a live I2C scan with candidate names and a register dump per device, and SENSORS, which reads whatever is plugged into PORT.A.</p>
-            <p><a href="https://github.com/dontseyit/stickdriver/blob/main/docs/user-guide.md#port">Read the PORT guide</a></p>
-          </div>
-        </li>
-        <li>
-          <div class="screen"><img src="screens/system.svg" width="240" height="135" alt=""></div>
-          <div>
-            <h3><span class="px" data-word="SYSTEM" data-font="2" data-scale="1" data-col="text" aria-hidden="true"></span><span class="sr">SYSTEM</span></h3>
-            <span class="sub">board vitals</span>
-            <p>Board vitals, the dies as read, SCREEN for the panel, SETTINGS for the rest. SETTINGS also opens CALIBRATION, which holds the constants this device had to be told and a speaker test.</p>
-            <p><a href="https://github.com/dontseyit/stickdriver/blob/main/docs/user-guide.md#system">Read the SYSTEM guide</a></p>
-          </div>
-        </li>
-        <li>
-          <div class="screen"><img src="screens/help.svg" width="240" height="135" alt=""></div>
-          <div>
-            <h3><span class="px" data-word="HELP" data-font="2" data-scale="1" data-col="text" aria-hidden="true"></span><span class="sr">HELP</span></h3>
-            <span class="sub">what each tool is for</span>
-            <p>A page per tool: what it is, how it is driven, and what will catch you out.</p>
-            <p><a href="https://github.com/dontseyit/stickdriver/blob/main/docs/user-guide.md#help">Read the HELP guide</a></p>
-          </div>
-        </li>
-      </ul>
-
-      <h2 id="flash">Flash from the browser</h2>
-      <p>The flasher needs Chrome or Edge on a computer and a USB-C cable. It installs the latest release with no toolchain.</p>
-      <div id="flasher">
-        <esp-web-install-button manifest="firmware/manifest.json">
-          <button slot="activate" class="install">Flash StickDriver <span id="fw-version"></span></button>
-          <span slot="unsupported" class="dim">This browser cannot flash a device. Open this page in Chrome or Edge on a computer.</span>
-          <span slot="not-allowed" class="dim">Flashing works only on an <code>https://</code> page.</span>
-        </esp-web-install-button>
-      </div>
-      <ol>
-        <li>Connect the stick, press the button and select the stick's port.</li>
-        <li>On the first install, let the installer erase the device.</li>
-        <li>To keep your settings, calibration and notes on an update, leave the device unerased.</li>
-      </ol>
-      <p>To make a missing port appear, hold the side button for about two seconds, until the green LED blinks. To restart a stick that stays dark after flashing, click the side button once.</p>
-
-      <h2 id="build">Build and flash</h2>
-      <p>Install <a href="https://platformio.org/install/cli">PlatformIO</a>, connect the stick over USB-C, then run:</p>
-      <pre>pio run -e sticks3 -t upload   <span class="c"># build and flash</span>
-pio device monitor             <span class="c"># the serial log, 115200 baud</span>
-pio test -e native             <span class="c"># the hardware-free maths, on your laptop</span></pre>
-      <p>Press B to move through the launcher and A to open an app. Hold B in any app to come back.</p>
-
-      <h2 id="write">Write an app</h2>
-      <p>An app is one directory under <code>src/apps/</code>, and adding it changes no other file. It declares the hardware it needs, and the base powers that hardware up while the app runs.</p>
-      <pre>class MyApp : public sd::App { <span class="c">/* onStart, onEvent, onTick, onDraw */</span> };
-
-const sd::AppInfo kInfo{ .id = "mine", .title = "MINE", .needs = sd::caps(sd::Cap::Imu) };
-SD_REGISTER_APP(MyApp, kInfo)</pre>
-      <p>Build, and MINE appears in the launcher. <a href="https://github.com/dontseyit/stickdriver/blob/main/docs/writing-apps.md">Writing apps</a> covers the rest.</p>
+  <aside id="sd-nav"></aside>
+  <main class="docs" id="sd-main" tabindex="-1">
+    <header class="dochead">
+      <p class="crumb"><span id="sd-crumb"></span><a id="sd-source" href="https://github.com/dontseyit/stickdriver">source</a></p>
+      <h1 id="sd-title" tabindex="-1"></h1>
+    </header>
+    <nav id="sd-toc" aria-label="On this page" hidden></nav>
+    <article id="sd-doc">
+      <noscript><p>This site needs JavaScript to show its pages. They are also on <a href="https://github.com/dontseyit/stickdriver">GitHub</a>.</p></noscript>
     </article>
-    <footer class="hints" id="hints"></footer>
+    <footer class="hints" id="sd-hints"></footer>
   </main>
 </div>
+
+<!-- The two parts of the site that are not text. A Markdown page places one
+     with a comment that names it: site:stick or site:flasher. -->
+<template id="sd-stick">
+  <div class="hero">
+    <p class="dim small">Try the launcher here. Press <kbd>B</kbd> to move and <kbd>A</kbd> to open, and hold <kbd>B</kbd> to go back.</p>
+    <div class="stage" tabindex="0" aria-label="StickS3 drawing. Press A or B.">
+      <div class="stick">
+        <div class="glass" aria-hidden="true"></div>
+        <button class="btn btn-a" data-btn="A" aria-label="Button A">A</button>
+        <button class="btn btn-b" data-btn="B" aria-label="Button B"><span>B</span></button>
+      </div>
+    </div>
+  </div>
+</template>
+<template id="sd-flasher">
+  <div class="flasher" id="flash">
+    <esp-web-install-button manifest="firmware/manifest.json">
+      <button slot="activate" class="install">Flash StickDriver <span class="fw-version"></span></button>
+      <span slot="unsupported" class="dim">This browser cannot flash a device. Open this page in Chrome or Edge on a computer.</span>
+      <span slot="not-allowed" class="dim">Flashing works only on an <code>https://</code> page.</span>
+    </esp-web-install-button>
+  </div>
+</template>
+
+<dialog id="sd-shot" closedby="any" aria-label="The screen, enlarged">
+  <figure><img alt=""><figcaption></figcaption></figure>
+  <form method="dialog"><button>Close</button></form>
+</dialog>
 <script type="module" src="https://unpkg.com/esp-web-tools@10.5.2/dist/web/install-button.js?module"></script>
 <script src="fonts.js"></script>
 <script src="screen.js"></script>
+<script src="docs-core.js"></script>
+<script src="vendor/marked.umd.js"></script>
 <script src="site.js"></script>
+<script src="docs.js"></script>
 </body>
 </html>

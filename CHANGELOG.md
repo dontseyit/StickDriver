@@ -2,6 +2,16 @@
 
 Each release has a section here. Its text is also the release's notes on GitHub.
 
+## 0.2.1
+
+A new license and reorganised docs. The firmware is the same as 0.2.0 apart
+from its version number.
+
+- License: GPL-3.0-or-later, with an added permission to link Espressif's
+  precompiled libraries. Releases up to 0.2.0 stay under the MIT license.
+- Docs: sorted into tutorials, how-to guides, reference and explanation. The
+  project site renders them.
+
 ## 0.2.0
 
 Eight more apps.

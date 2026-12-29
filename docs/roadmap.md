@@ -20,14 +20,10 @@ These apps need more work before release, and some wait on a licence question.
 | GPS | Shows position, satellites and time from the M5Stack GPS unit on PORT.A. |
 | RF GEN | A sub-GHz signal source for a CC1101 board on the Hat2 pins. |
 
-The base already holds the capability rules for infrared, GPS and the RF board:
+The base already declares the capabilities for infrared, GPS and the RF board:
 `Cap::Ir`, `Cap::Gps` and `Cap::RfPack`. Their drivers ship with these apps.
 
 ## Framework
 
 - **Join a WiFi network.** Today the stick only starts its own access point for
   CONSOLE.
-
-## Project
-
-- **App pages.** The site gets a page for each app.

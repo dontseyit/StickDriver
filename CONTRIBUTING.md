@@ -6,7 +6,7 @@ An app is one directory under `src/apps/` and changes no file outside it. Open
 a pull request with the directory and, if it has hardware-free logic worth
 checking, a `test/test_<name>/` beside it that passes on `pio test -e native`.
 
-Read [docs/writing-apps.md](docs/writing-apps.md) first. Declare the hardware
+Read the [app reference](docs/reference/app.md) first. Declare the hardware
 your app uses in `AppInfo::needs`. Keep its maths in a file that compiles
 without Arduino, so the host tests can reach it.
 
@@ -21,3 +21,9 @@ Send changes to them as a pull request anyway. They are applied to the private
 tree and come back in the next export. The export writes and removes only the
 files it publishes, so files it does not publish, such as a community app, stay
 as they are.
+
+## License
+
+Contributions are accepted under the project's license: GPL-3.0-or-later with
+the linking permission in [LICENSE](LICENSE). Send only code you have the right
+to license this way.

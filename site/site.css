@@ -145,19 +145,17 @@ kbd {
 @media (prefers-reduced-motion: reduce) { .stick { transition: none; } }
 
 /* The docs layout: a launcher-list sidebar beside one reading column. */
-.shell { max-width: 1240px; margin-inline: auto; padding-inline: var(--gutter); display: grid; grid-template-columns: 14rem minmax(0, 1fr); gap: 3.5rem; }
+.shell { max-width: 1340px; margin-inline: auto; padding-inline: var(--gutter); display: grid; grid-template-columns: 14rem minmax(0, 1fr); gap: 3.5rem; }
 aside { position: sticky; top: 3.5rem; align-self: start; padding-block: 2rem; max-height: calc(100vh - 3.5rem); overflow-y: auto; }
-aside details > div { display: grid; gap: 0.25rem; margin-bottom: 1.5rem; }
+.group { display: grid; gap: 0.25rem; margin-bottom: 1.5rem; }
 aside summary { cursor: pointer; color: var(--dim); padding-block: 0.25rem; }
 aside h2 { font-size: var(--step--1); font-weight: 400; color: var(--faint); padding-left: 1rem; }
-aside nav { display: grid; gap: 1px; }
-.row[aria-disabled] { color: var(--faint); cursor: default; }
-.row .sub { display: block; font-size: 0.8rem; color: var(--faint); }
+.rows { display: grid; gap: 1px; }
+.row .sub { display: block; font-size: 0.8rem; color: var(--dim); }
 .row[aria-current] .sub { color: var(--dim); }
 
 article { padding-block: 2.5rem 1rem; display: grid; gap: 1.25rem; max-width: 46rem; min-width: 0; }
 article > h2 { margin-top: 1.75rem; scroll-margin-top: 4.5rem; }
-.intro { font-size: var(--step-1); line-height: 1.5; }
 .title { display: grid; gap: 0.35rem; }
 .hero { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 1rem 2rem; align-items: center; }
 .hero > p { order: 2; }
@@ -166,10 +164,6 @@ article > h2 { margin-top: 1.75rem; scroll-margin-top: 4.5rem; }
 figure { margin: 0; display: grid; gap: 0.5rem; }
 figcaption { color: var(--dim); font-size: var(--step--1); }
 
-.apps { display: grid; margin: 0; padding: 0; list-style: none; }
-.apps li { display: grid; grid-template-columns: 252px minmax(0, 1fr); gap: 0.5rem 1.5rem; padding-block: 1.25rem; border-top: 1px solid var(--line); align-items: start; }
-.apps li > div { display: grid; gap: 0.35rem; min-width: 0; }
-.apps .sub { color: var(--dim); font-size: var(--step--1); }
 
 table { border-collapse: collapse; width: 100%; }
 th, td { text-align: left; padding: 0.55rem 0.9rem 0.55rem 0; border-bottom: 1px solid var(--line); vertical-align: top; }
@@ -187,11 +181,98 @@ ol li::marker { color: var(--dim); font-variant-numeric: tabular-nums; }
 .hints a:hover { color: var(--text); }
 .hints b { color: var(--text); font-weight: 400; }
 
+/* The index: a filter above the groups, a count beside each group's name. */
+[hidden] { display: none !important; }
+aside search { display: block; margin-bottom: 1.25rem; }
+/* The sidebar scrolls, so it clips what sticks out of it. Its focus rings are drawn inside. */
+aside :focus-visible { outline-offset: -2px; }
+#sd-filter {
+  width: 100%; padding: 0.4rem 0.6rem; font: 400 var(--step--1) var(--read);
+  color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: 4px;
+}
+#sd-filter::placeholder { color: var(--dim); }
+aside h2 { display: flex; justify-content: space-between; padding-right: 0.75rem; }
+aside .count { font-variant-numeric: tabular-nums; }
+aside .label { max-width: none; padding: 0.6rem 0 0.1rem 1rem; color: var(--dim); font-size: 0.8rem; }
+aside .total, #sd-nomatch { max-width: none; padding-left: 1rem; color: var(--dim); font-size: var(--step--1); }
+
+/* The skip link shows when the keyboard reaches it, before the bar and the index. */
+.skip { position: absolute; left: -999rem; }
+.skip:focus { left: 0.5rem; top: 0.5rem; z-index: 10; padding: 0.4rem 0.7rem; background: var(--surface); border-radius: 4px; }
+#sd-main:focus { outline: none; }
+
+/* The status bar chip: the device's badge, Font0 on a fill of the page's accent. */
+.bar nav { align-items: center; }
+.chip { display: inline-flex; padding: 3px 5px; border-radius: 2px; background: var(--bar-accent, var(--amber)); }
+.chip svg { display: block; }
+
+/* The docs page: the article under its head, and a rail of its headings when there is room. */
+/* The overview opens on its first paragraph, set larger. */
+.home #sd-doc > p:first-child { font-size: var(--step-1); line-height: 1.5; }
+.flasher { scroll-margin-top: 4.5rem; }
+.docs { display: grid; grid-template-columns: minmax(0, 46rem); align-content: start; }
+.dochead { display: grid; gap: 0.6rem; padding-top: 2.5rem; }
+.crumb { display: flex; justify-content: space-between; gap: 1rem; max-width: none; font: 400 var(--step--1) var(--code); color: var(--dim); }
+.crumb a { color: var(--dim); }
+.docs article { padding-top: 1.25rem; }
+#sd-toc { display: none; }
+@media (min-width: 1200px) {
+  .docs { grid-template-columns: minmax(0, 46rem) 11rem; column-gap: 2.5rem; }
+  .docs > * { grid-column: 1; }
+  #sd-toc:not([hidden]) {
+    display: grid; gap: 0.35rem; grid-column: 2; grid-row: 1 / span 3; align-self: start;
+    position: sticky; top: 3.5rem; padding-top: 2.5rem; font-size: var(--step--1);
+  }
+}
+
+/* The article is rendered Markdown. Its one column may shrink, so a wide table scrolls in its wrapper. */
+#sd-doc { grid-template-columns: minmax(0, 1fr); }
+#sd-doc h3 { margin-top: 0.5rem; scroll-margin-top: 4.5rem; }
+#sd-doc ul { margin: 0; padding-left: 1.4rem; display: grid; gap: 0.4rem; max-width: var(--measure); }
+/* A list is a grid too, so its one column must be allowed to shrink under a code block or a long word of code. */
+#sd-doc ul, #sd-doc ol { grid-template-columns: minmax(0, 1fr); }
+#sd-doc :not(pre) > code { overflow-wrap: anywhere; }
+#sd-doc pre code { font-size: inherit; }
+#sd-doc li > * + * { margin-top: 0.4rem; }
+#sd-doc img { max-width: 100%; height: auto; }
+#sd-doc blockquote { margin: 0; padding-left: 1rem; border-left: 3px solid var(--line); color: var(--dim); }
+
+/* Neighbouring screens form one strip. Each sits in the bezel, and a press opens it large. */
+.shots { display: flex; flex-wrap: wrap; align-items: start; gap: 1rem 1.25rem; }
+.shots figure { max-width: 100%; }
+.shots figcaption { max-width: 252px; }
+button.screen { display: block; border: 0; cursor: zoom-in; }
+
+#sd-toc strong { font-weight: 400; color: var(--dim); }
+#sd-toc a { color: var(--dim); text-decoration: none; }
+#sd-toc a:hover { color: var(--text); }
+
+/* A screen opened large, at three panel pixels to one. */
+#sd-shot {
+  max-width: min(96vw, 780px); padding: 1rem; color: var(--text);
+  background: var(--surface); border: 1px solid var(--line); border-radius: 4px;
+}
+#sd-shot::backdrop { background: color-mix(in srgb, var(--bezel) 80%, transparent); }
+#sd-shot figure { justify-items: center; }
+#sd-shot img { display: block; max-width: 100%; height: auto; background: var(--screen); }
+#sd-shot form { display: flex; justify-content: flex-end; margin-top: 0.75rem; }
+#sd-shot button {
+  padding: 0.35em 0.9em; cursor: pointer; font: 400 var(--step--1) var(--read);
+  color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 4px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition { navigation: auto; }
+}
+
+/* On a phone the bar has no room for the chip and both links. The Start group has the flasher too. */
+@media (max-width: 480px) { .bar .flash { display: none; } }
+
 @media (min-width: 821px) { aside summary { display: none; } }
 @media (max-width: 820px) {
   .shell { grid-template-columns: minmax(0, 1fr); gap: 0; }
   aside { position: static; max-height: none; padding-block: 0.75rem; border-bottom: 1px solid var(--line); }
-  .hero, .apps li { grid-template-columns: minmax(0, 1fr); }
+  .hero { grid-template-columns: minmax(0, 1fr); }
 }
 
 @media (min-width: 641px) { .stage { --px: 1.5; } }

@@ -17,11 +17,14 @@ function q565(hex) {
   return '#' + ((r | r >> 5) << 16 | (g | g >> 6) << 8 | (b | b >> 5)).toString(16).padStart(6, '0');
 }
 
-/** Picks kText or kBg for text on a fill, like mathx/Contrast.h. */
+/**
+ * Picks kText or kBg for text on a fill, as readableOn() in mathx/Contrast.h
+ * does: the luma of the RGB565 colour, and dark text from 100 up.
+ */
 function readableOn(hex) {
   const n = parseInt(hex.slice(1), 16);
-  const lum = 0.2126 * ((n >> 16) & 255) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255);
-  return lum > 140 ? T.bg : T.text;
+  const r = (((n >> 19) & 0x1f) * 255 / 31) | 0, g = (((n >> 10) & 0x3f) * 255 / 63) | 0, b = (((n >> 3) & 0x1f) * 255 / 31) | 0;
+  return (r * 54 + g * 183 + b * 19) >> 8 >= 100 ? T.bg : T.text;
 }
 
 class Scr {
@@ -39,11 +42,21 @@ class Scr {
     this.hline(x, y, w, col); this.hline(x, y + h - 1, w, col);
     this.vline(x, y, h, col); this.vline(x + w - 1, y, h, col);
   }
+  /** Fills a circle with the midpoint steps of LovyanGFX fillCircle, so the same pixels light. */
   fillCircle(cx, cy, r, col) {
-    for (let dy = -r; dy <= r; dy++) {
-      const dx = Math.floor(Math.sqrt(r * r - dy * dy) + 0.5);
-      this.hline(cx - dx, cy + dy, dx * 2 + 1, col);
-    }
+    this.hline(cx - r, cy, r * 2 + 1, col);
+    if (r <= 0) return;
+    let f = 1 - r, ddFy = -(r << 1), ddFx = 1, i = 0;
+    do {
+      let len = 0;
+      while (f < 0) { f += (ddFx += 2); len++; }
+      i += len;
+      f += (ddFy += 2);
+      if (len) this.rect(cx - r, cy + i - len + 1, r * 2 + 1, len, col);
+      this.hline(cx - i, cy + r, i * 2 + 1, col);
+      this.hline(cx - i, cy - r, i * 2 + 1, col);
+      if (len) this.rect(cx - r, cy - i, r * 2 + 1, len, col);
+    } while (i < --r);
   }
   circle(cx, cy, r, col) {
     let x = r, y = 0, e = 1 - r;
@@ -54,11 +67,27 @@ class Scr {
       if (e < 0) e += 2 * y + 1; else { x--; e += 2 * (y - x) + 1; }
     }
   }
+  /** Fills a rounded rectangle with the steps of LovyanGFX fillRoundRect, corner pixel for corner pixel. */
   roundRect(x, y, w, h, r, col) {
-    for (let i = 0; i < h; i++) {
-      const d = i < r ? r - i : i >= h - r ? i - (h - r - 1) : 0;
-      const inset = d ? r - Math.floor(Math.sqrt(r * r - d * d) + 0.5) : 0;
-      this.hline(x + inset, y + i, w - inset * 2, col);
+    const y2 = y + r, y1 = y + h - r - 1, x0 = x + r;
+    let ddFy = -(r << 1), f = 1 - r, ddFx = 1, len = 0;
+    const delta = w + ddFy;
+    this.rect(x, y2, w, h + ddFy, col);
+    for (let i = 0; i <= r; i++) {
+      len++;
+      if (f >= 0) {
+        this.rect(x0 - r, y2 - i, (r << 1) + delta, len, col);
+        this.rect(x0 - r, y1 + i - len + 1, (r << 1) + delta, len, col);
+        if (i === r) break;
+        len = 0;
+        this.hline(x0 - i, y1 + r, (i << 1) + delta, col);
+        ddFy += 2;
+        f += ddFy;
+        this.hline(x0 - i, y2 - r, (i << 1) + delta, col);
+        r--;
+      }
+      ddFx += 2;
+      f += ddFx;
     }
   }
   bitmap(x, y, rows, w, col) {
@@ -161,7 +190,7 @@ function bigFont(pt) { return `bold ${Math.round(pt * 141 / 72)}px Arimo, "Liber
 
 // -- chrome, from ui/Widgets.cpp ---------------------------------------------
 
-function statusBar(s, title, accent, badge, badgeCol, batt = 78) {
+function statusBar(s, title, accent, badge, badgeCol, batt = 78, lib = false) {
   s.rect(0, 0, s.w, 14, T.surface);
   s.hline(0, 14, s.w, accent);
   s.text(4, 7, title, T.amber);
@@ -171,11 +200,15 @@ function statusBar(s, title, accent, badge, badgeCol, batt = 78) {
   s.vline(bx + 18, by + 2, 4, T.dim);
   s.rect(bx + 2, by + 2, Math.floor(14 * batt / 100), 4, T.dim);
   right = bx - 5;
-  if (badge) {
-    const tw = badge.length * 6;
-    s.roundRect(right - tw - 5, 2, tw + 6, 10, 2, badgeCol);
-    s.text(right - tw - 2, 7, badge, readableOn(badgeCol));
-  }
+  // Each tag ends at `right` and moves it left, as drawChip does. LIB comes first.
+  const chip = (text, col) => {
+    const tw = text.length * 6;
+    s.roundRect(right - tw - 5, 2, tw + 6, 10, 2, col);
+    s.text(right - tw - 2, 7, text, readableOn(col));
+    right -= tw + 9;
+  };
+  if (lib) chip('LIB', T.warn);
+  if (badge) chip(badge, badgeCol);
 }
 
 function footer(s, a, b) {
@@ -313,6 +346,50 @@ function wrapped(s, x, y, w, maxY, lineH, text, col) {
 }
 
 // -- helpers: put these above `const SCREENS` in site/screen.js ---------------
+
+/**
+ * Fills a triangle as LovyanGFX fillTriangle does: both edges walk down with
+ * Bresenham error terms, and each row is one line between them.
+ */
+function fillTriangle(s, x0, y0, x1, y1, x2, y2, col) {
+  if (y0 > y1) [x0, y0, x1, y1] = [x1, y1, x0, y0];
+  if (y1 > y2) [x1, y1, x2, y2] = [x2, y2, x1, y1];
+  if (y0 > y1) [x0, y0, x1, y1] = [x1, y1, x0, y0];
+  if (y0 === y2) return s.hline(Math.min(x0, x1, x2), y0, Math.max(x0, x1, x2) - Math.min(x0, x1, x2) + 1, col);
+  if ((x1 - x0) * (y2 - y0) === (x2 - x0) * (y1 - y0)) return drawLine(s, x0, y0, x2, y2, col);
+  // The start error of an edge, by the side of the triangle it is on.
+  const start = (dx, dy, lead) => (Math.max(dx, dy) >> 1) + (lead ? Math.min(dx, dy) : dx);
+  let dy1 = y1 - y0, dy2 = y2 - y0;
+  const change = (x1 - x0) * dy2 > (x2 - x0) * dy1;
+  let dx1 = Math.abs(x1 - x0), dx2 = Math.abs(x2 - x0);
+  let step1 = x1 < x0 ? -1 : 1, step2 = x2 < x0 ? -1 : 1;
+  let a = x0, b = x0;
+  if (change) [dx1, dx2, dy1, dy2, step1, step2] = [dx2, dx1, dy2, dy1, step2, step1];
+  let err1 = start(dx1, dy1, step1 < 0), err2 = start(dx2, dy2, step2 > 0);
+  if (y0 !== y1) {
+    do {
+      err1 -= dx1;
+      while (err1 < 0) { err1 += dy1; a += step1; }
+      err2 -= dx2;
+      while (err2 < 0) { err2 += dy2; b += step2; }
+      s.hline(a, y0, b - a + 1, col);
+    } while (++y0 < y1);
+  }
+  if (change) {
+    b = x1; step2 = x2 < x1 ? -1 : 1; dx2 = Math.abs(x2 - x1); dy2 = y2 - y1;
+    err2 = start(dx2, dy2, step2 > 0);
+  } else {
+    a = x1; step1 = x2 < x1 ? -1 : 1; dx1 = Math.abs(x2 - x1); dy1 = y2 - y1;
+    err1 = start(dx1, dy1, step1 < 0);
+  }
+  do {
+    err1 -= dx1;
+    while (err1 < 0) { err1 += dy1; a += step1; if (a === x2) break; }
+    err2 -= dx2;
+    while (err2 < 0) { err2 += dy2; b += step2; if (b === x2) break; }
+    s.hline(a, y0, b - a + 1, col);
+  } while (++y0 <= y2);
+}
 
 /** Draws a line with the Bresenham steps LovyanGFX drawLine takes. */
 function drawLine(s, x0, y0, x1, y1, col) {
@@ -635,7 +712,7 @@ const SCREENS = {
       ['Batt', '78 %  3.98 V'],
       ['IMU', 'BMI270 @ 10 Hz'],
       ['5V in', '0.00 V   boost off'],
-      ['Board', 'M5StickS3   fw 0.2.0'],
+      ['Board', 'M5StickS3   fw 0.2.1'],
       ['Audio', 'codec ok   amp off   60%'],
       ['Up', '312 s'],
     ];
@@ -973,11 +1050,22 @@ const SCREENS = {
   } },
 
   // SHOCK LOG armed in Shock mode at the default 2 g, three impacts in.
-  shocklog: { w: 240, h: 135, draw(s) {
+  shocklog: { w: 240, h: 135, draw(s, st = {}) {
     const top = 18;
     const log = [['00:42', '4.21 g', '30 ms', true], ['00:17', '2.36 g', '20 ms'], ['00:05', '3.08 g', '40 ms']];
     s.clear();
     statusBar(s, 'SHOCK LOG', T.err, 'ARMED', T.ok);
+    // `tilt: true` draws drawTilt: armed at 10 degrees and moved 1.2 of them.
+    if (st.tilt) {
+      const w = s.w - 40;
+      s.text(s.w >> 1, top + 26, 'SECURE', T.ok, 18, 'mc');
+      s.text(s.w >> 1, top + 54, 'moved 1.2 of 10 deg allowed', T.dim, 0, 'mc');
+      s.frame(20, top + 66, w, 8, T.line);
+      s.rect(21, top + 67, (w - 2) * 1.2 / 10 | 0, 6, T.ok);
+      s.text(s.w >> 1, top + 88, 'watching for 03:12', T.faint, 0, 'mc');
+      footer(s, 'A disarm', 'hold B  back');
+      return;
+    }
     s.text(4, top + 4, 'PEAK', T.dim);
     s.text(40, top + 6, '4.21 g', T.text, 12);
     s.text(s.w - 4, top + 16, 'thr 2.0 g', T.faint, 0, 'mr');
@@ -1018,6 +1106,15 @@ const SCREENS = {
     const sel = st.sel ?? 0;
     s.clear();
     statusBar(s, 'BUS', T.cyan);
+    // `empty: true` draws the list with nothing plugged in: neither line is pulled up.
+    if (st.empty) {
+      s.text(6, 22, 'no pull-ups - port is empty', T.dim);
+      s.hline(4, 30, s.w - 8, T.line);
+      s.text(s.w >> 1, 62, 'nothing on the bus', T.faint, 2, 'mc');
+      s.text(s.w >> 1, 82, 'plug something into PORT.A', T.faint, 0, 'mc');
+      footer(s, null, 'hold B  back');
+      return;
+    }
     s.text(6, 22, `PORT.A  100 kHz  ${rows.length} found`, T.ok);
     s.hline(4, 30, s.w - 8, T.line);
     rows.forEach(([addr, name, state], i) => {
@@ -1034,21 +1131,257 @@ const SCREENS = {
   } },
 
   // SENSORS on the SHT3x of an ENV III unit, the first of its two parts.
-  sensors: { w: 240, h: 135, draw(s) {
-    const readings = [['Temperature', '22.4', 'C'], ['Humidity', '47', '%']];
+  sensors: { w: 240, h: 135, draw(s, st = {}) {
+    // `part: 1` is the unit's QMP6988, which its ID register confirms. 1008.6 hPa at
+    // 24.1 C is 40 m by qmp6988AltitudeM(), which scales by the die temperature.
+    // The readings are invented.
+    const [name, tag, tagCol, readings] = st.part
+      ? ['QMP6988', '0x70  confirmed', T.ok, [['Pressure', '1008.6', 'hPa'], ['Die temp', '24.1', 'C'], ['Altitude', '40', 'm']]]
+      : ['SHT3x', '0x44  by address', T.dim, [['Temperature', '22.4', 'C'], ['Humidity', '47', '%']]];
     const top = 36, rowH = (s.h - 12 - top) / readings.length | 0;
     s.clear();
-    statusBar(s, 'SENSORS', T.ok, '1/2', T.ok);
-    s.text(6, 22, 'SHT3x', T.text, 2);
-    s.text(s.w - 6, 22, '0x44  by address', T.dim, 0, 'mr');
+    statusBar(s, 'SENSORS', T.ok, `${(st.part || 0) + 1}/2`, T.ok);
+    s.text(6, 22, name, T.text, 2);
+    s.text(s.w - 6, 22, tag, tagCol, 0, 'mr');
     s.hline(4, 30, s.w - 8, T.line);
     readings.forEach(([label, val, unit], k) => {
       const y = top + rowH * k + (rowH >> 1);
       s.text(6, y, label, T.dim);
-      s.text(s.w - 44, y, val, T.text, 18, 'mr');
+      s.text(s.w - 44, y, val, T.text, readings.length >= 3 ? 12 : 18, 'mr');
       s.text(s.w - 40, y, unit, T.dim, 2);
     });
     footer(s, 'A next sensor', 'B rescan   hold B  back');
+  } },
+
+  // MINES in play on MEDIUM, from MineApp::drawBoard, drawCursor and drawHeader.
+  // One region is open, three mines are flagged and the cursor is parked. The
+  // board is invented.
+  'mine-board': { w: 240, h: 135, draw(s) {
+    const COLS = 16, ROWS = 8, CELL = 15, TOP = 15, W = CELL - 1;
+    const NUMBER = [null, T.blue, T.ok, T.err, '#B08BFF', T.warn, T.cyan, T.text, T.dim];
+    const mines = new Set(['5,0', '11,0', '14,0', '8,1', '15,1', '5,2', '12,2', '9,3', '14,3', '6,4',
+      '11,4', '0,5', '8,5', '13,5', '3,6', '10,6', '15,6', '1,7', '6,7', '12,7']);
+    const flags = new Set(['5,0', '5,2', '0,5']);
+    const around = (c, r) => [-1, 0, 1].flatMap((dr) => [-1, 0, 1].map((dc) => [c + dc, r + dr]))
+      .filter(([x, y]) => (x !== c || y !== r) && x >= 0 && x < COLS && y >= 0 && y < ROWS);
+    const count = (c, r) => around(c, r).filter(([x, y]) => mines.has(`${x},${y}`)).length;
+    // The first press opened every cell with no mine beside it, and the numbers round them.
+    const open = new Set();
+    for (const todo = [[2, 2]]; todo.length;) {
+      const [c, r] = todo.pop();
+      if (open.has(`${c},${r}`)) continue;
+      open.add(`${c},${r}`);
+      if (!count(c, r)) todo.push(...around(c, r));
+    }
+    s.clear();
+    for (let r = 0; r < ROWS; r++) {
+      for (let c = 0; c < COLS; c++) {
+        const x = c * CELL, y = TOP + r * CELL, key = `${c},${r}`;
+        if (!open.has(key)) {
+          s.rect(x, y, W, W, T.surface);
+          if (flags.has(key)) {
+            s.vline(x + 5, y + 3, W - 6, T.dim);
+            fillTriangle(s, x + 5, y + 3, x + 11, y + 5, x + 5, y + 8, T.err);
+          }
+          continue;
+        }
+        s.rect(x, y, W, W, '#11151C');
+        if (count(c, r)) s.text(x + 7, y + 8, count(c, r), NUMBER[count(c, r)], 0, 'mc');
+      }
+    }
+    // The parked cursor: a green ring two pixels thick, inside its cell.
+    const cx = 6 * CELL, cy = TOP + 2 * CELL;
+    s.frame(cx, cy, W, W, T.ok);
+    s.frame(cx + 1, cy + 1, W - 2, W - 2, T.ok);
+    s.fillCircle(8, 7, 4, T.text);
+    s.text(17, 7, mines.size - flags.size, T.text);
+    s.text(236, 7, '1:24', T.text, 0, 'mr');
+    s.text(120, 7, 'MEDIUM', T.dim, 0, 'mc');
+    s.hline(0, 14, 240, T.line);
+  } },
+
+  // PIX on puzzle 4, half solved, from PixApp::drawBoard, drawCursor and
+  // drawHeader. The clues are kPixClues[3]. Of the 86 marks, 85 are ones a solver
+  // that never guesses makes. The other is a wrong shade in the top row, which
+  // breaks the 0 beside it. The cursor is held and leans right.
+  'pix-board': { w: 240, h: 135, draw(s) {
+    const COLS = 18, ROWS = 9, CELL = 13, X0 = 3, Y0 = 16, W = CELL - 1;
+    const CLUES = '1.....0.......4..4' + '..5.00...0..1.....' + '5.52....0......9.6' + '...........0.3....' +
+      '2.23..66....0..68.' + '0.....9..3.......6' + '....8..9.......3..' + '...3.....2..0....6' + '0.0.3..5......0...';
+    const MARKS = '...xxxx#xxx.....##' + '...xxxxxxxx...####' + '...xxxxxxxxxx.####' + '.......xxxxxxx####' +
+      'xx...###..xxxx..##' + 'xx...####..xxx..##' + 'xx...####xx.....##' + '......###xx.......' + '........xx........';
+    const mark = (c, r) => (c < 0 || c >= COLS || r < 0 || r >= ROWS ? null : MARKS[r * COLS + c]);
+    s.clear();
+    let met = 0, clues = 0;
+    for (let r = 0; r < ROWS; r++) {
+      for (let c = 0; c < COLS; c++) {
+        const x = X0 + c * CELL, y = Y0 + r * CELL, m = mark(c, r), k = CLUES[r * COLS + c];
+        s.rect(x, y, W, W, m === '#' ? '#4E93D6' : m === 'x' ? '#080A0E' : T.surface);
+        if (k === '.') continue;
+        let shaded = 0, unknown = 0;
+        for (const dr of [-1, 0, 1]) {
+          for (const dc of [-1, 0, 1]) {
+            if (mark(c + dc, r + dr) === '#') shaded++;
+            if (mark(c + dc, r + dr) === '.') unknown++;
+          }
+        }
+        clues++;
+        if (shaded === +k) met++;
+        // A broken clue is red and a met one dims, as clueColour() has it.
+        const col = shaded > +k || shaded + unknown < +k ? T.err
+          : shaded === +k ? (m === '#' ? '#2E5A86' : T.faint) : (m === '#' ? T.bg : T.text);
+        s.text(x + 6, y + 6, k, col, 0, 'mc');
+      }
+    }
+    const cx = X0 + 11 * CELL, cy = Y0 + 4 * CELL;
+    s.frame(cx - 1, cy - 1, W + 2, W + 2, T.text);
+    s.vline(cx + W - 1, cy + 2, 7, T.text);
+    s.text(4, 7, `${met}/${clues}`, T.text);
+    s.text(236, 7, '2:41', T.text, 0, 'mr');
+    s.hline(0, 14, 240, T.line);
+  } },
+
+  // CALIBRATION's list from CalibrationApp::drawList: the microphone offset
+  // not yet measured, then the speaker test. `sel` picks the row.
+  calib: { w: 240, h: 135, draw(s, st) {
+    const top = 16, sel = st.sel ?? 0;
+    const band = (y, col) => { s.roundRect(2, y + 1, s.w - 4, 24, 3, T.surface); s.rect(2, y + 1, 3, 24, col); };
+    s.clear();
+    statusBar(s, 'CALIBRATION', T.cyan, '0/1', T.dim);
+    if (sel === 0) band(top, T.amber);
+    s.text(10, top + 8, 'microphone', sel === 0 ? T.text : T.dim, 2);
+    s.text(10, top + 19, 'dBFS to dB SPL', sel === 0 ? T.amber : T.faint);
+    s.text(s.w - 8, top + 8, '+95.0 dB', T.dim, 2, 'mr');
+    s.text(s.w - 8, top + 19, 'assumed', T.warn, 0, 'mr');
+    if (sel === 1) band(top + 26, T.warn);
+    s.text(10, top + 34, 'speaker', sel === 1 ? T.text : T.dim, 2);
+    s.text(10, top + 45, 'codec, amplifier, panel', sel === 1 ? T.warn : T.faint);
+    s.text(s.w - 8, top + 39, 'test', sel === 1 ? T.text : T.dim, 2, 'mr');
+    s.text(120, top + 60, 'assumed is plausible, not measured', T.faint, 0, 'mc');
+    footer(s, 'A open', 'B next   hold B back');
+  } },
+
+  // The microphone page from drawDetail and drawMicDetail: the stick hears 62,
+  // the meter beside it says 58, and the offset is still the assumed one.
+  'calib-mic': { w: 240, h: 135, draw(s) {
+    s.clear();
+    statusBar(s, 'CALIBRATION', T.cyan, '0/1', T.dim);
+    s.text(6, 22, 'microphone', T.text, 2);
+    s.text(s.w - 6, 22, 'ES8311', T.faint, 0, 'mr');
+    s.hline(4, 34, s.w - 8, T.line);
+    s.text(6, 46, 'hearing', T.faint);
+    s.text(6, 64, '62~', T.dim, 12, 'ml');
+    s.text(72, 68, 'dBA', T.faint);
+    s.text(s.w - 6, 46, 'meter says', T.faint, 0, 'mr');
+    s.text(s.w - 6, 64, '58', T.amber, 12, 'mr');
+    s.hline(4, 84, s.w - 8, T.line);
+    s.text(6, 92, 'offset +95.0 dB   assumed', T.faint);
+    s.text(6, 103, 'dial what the meter says, then A+B', T.dim);
+    footer(s, 'A +1   A+B apply', 'B -1   hold B back');
+  } },
+
+  // The speaker test from drawAudio: the speaker on and playing a tone, the
+  // `playing` row selected.
+  'calib-speaker': { w: 240, h: 135, draw(s, st) {
+    const rows = [['speaker', 'ON', T.ok], ['volume', '112 of 180', T.dim], ['playing', 'tone', T.text],
+      ['pitch', '4000 Hz', T.dim], ['quiet test', 'freeze 3s', T.cyan]];
+    const sel = st.sel ?? 2;
+    s.clear();
+    statusBar(s, 'CALIBRATION', T.cyan, 'SPK', T.ok);
+    rows.forEach(([name, val, tint], i) => {
+      const y = 24 + i * 19, on = i === sel;
+      if (on) s.roundRect(2, y - 9, s.w - 4, 18, 3, T.surface);
+      s.text(10, y, name, on ? T.text : T.dim, 2);
+      s.text(s.w - 8, y, val, on ? tint : T.faint, 2, 'mr');
+    });
+    s.text(120, 116, 'nothing else here is powered', T.faint, 0, 'mc');
+    footer(s, 'A change', 'B next   hold B back');
+  } },
+
+  // SETTINGS with Library Mode on, from SystemInfoApp::drawSettings. The status
+  // bar carries the LIB tag.
+  'system-settings': { w: 240, h: 135, draw(s) {
+    const rows = [['library mode', 'ON', T.warn], ['CALIBRATION', 'open', T.cyan]];
+    const sel = 0;   // The hint under the rows and the footer belong to this row.
+    s.clear();
+    statusBar(s, 'SYSTEM', T.cyan, null, null, 78, true);
+    rows.forEach(([name, val, tint], i) => {
+      const y = 24 + i * 19, on = i === sel;
+      if (on) s.roundRect(2, y - 9, s.w - 4, 18, 3, T.surface);
+      s.text(10, y, name, on ? T.text : T.dim, 2);
+      s.text(s.w - 8, y, val, on ? tint : T.faint, 2, 'mr');
+    });
+    wrapped(s, 8, 24 + rows.length * 19 + 4, s.w - 16, s.h - 14, 10,
+      'Every sound off, in every tool - beeps, alarms, the synth, the test tone. ' +
+      'The amplifier is never powered. Held across a reboot.', T.faint);
+    footer(s, 'A next - hold toggle', 'B vitals');
+  } },
+
+  // LEVEL's Reversal zero at its second pose, from LevelApp::drawWizard: the
+  // first pose is captured, and the stick lies still after the half turn and
+  // waits for A. The gravity figures are invented.
+  'level-reversal': { w: 240, h: 135, draw(s) {
+    const top = 16, barY = top + 60;
+    s.clear();
+    statusBar(s, 'LEVEL', T.cyan, 'UNCAL', T.warn);
+    s.roundRect(6, top + 2, 9, 4, 2, T.ok);
+    s.roundRect(18, top + 2, 9, 4, 2, T.cyan);
+    s.text(s.w - 4, top + 4, '2/2', T.faint, 0, 'mr');
+    s.text(s.w >> 1, top + 24, 'ROTATE 180 DEG', T.text, 12, 'mc');
+    s.text(s.w >> 1, top + 42, 'same spot, same face, spun half turn', T.dim, 0, 'mc');
+    s.text(s.w >> 1, barY + 4, 'READY - press A', T.ok, 0, 'mc');
+    s.text(s.w >> 1, barY + 22, 'g  +0.012  -0.021  +0.999', T.faint, 0, 'mc');
+    footer(s, 'A capture', 'B cancel');
+  } },
+
+  // BUS reading the registers of the QMP6988, on the last of its four pages, from
+  // BusApp::drawDump. D1 holds the chip id 5C, which is how BUS confirms the
+  // part. F1 and F4 hold what the SENSORS driver wrote, 02 and 33. The other
+  // bytes are invented.
+  'i2c-regs': { w: 240, h: 135, draw(s) {
+    const page = ['00 00 00 00 00 00 00 00', '00 00 00 00 00 00 00 00', '00 5C 00 00 00 00 00 00', '00 00 00 00 00 00 00 00',
+      '00 00 00 00 00 00 00 00', '00 00 00 00 00 00 00 00', '00 02 00 00 33 00 00 5A', 'E1 40 61 2C 80 00 00 00'];
+    s.clear();
+    statusBar(s, 'BUS', T.cyan, '4/4', T.cyan);
+    s.text(6, 22, '0x70', T.text, 2);
+    s.text(52, 22, 'QMP6988', T.ok);
+    s.hline(4, 30, s.w - 8, T.line);
+    page.forEach((row, r) => {
+      const y = 38 + r * 10;
+      s.text(6, y, (0xC0 + r * 8).toString(16).toUpperCase(), T.dim);
+      row.split(' ').forEach((cell, c) => s.text(26 + c * 20, y, cell, T.text));
+    });
+    footer(s, 'A next page', 'B re-read   hold B  list');
+  } },
+
+  // THROW's list of the session from ThrowApp::drawList, newest first. The
+  // second throw is the best, and the oldest one spun.
+  'throw-list': { w: 240, h: 135, draw(s) {
+    const hist = [['1.24 m', '1.01 s', '6g'], ['1.37 m', '1.06 s', '7g', 'best'], ['0.82 m', '0.82 s', '5g', 'spun']];
+    s.clear();
+    statusBar(s, 'THROW', T.amber, '3', T.cyan);
+    s.text(6, 22, 'every throw', T.text, 2);
+    s.text(s.w - 6, 22, '3 thrown', T.faint, 0, 'mr');
+    s.hline(4, 32, s.w - 8, T.line);
+    hist.forEach(([height, air, catchG, note], i) => {
+      const y = 40 + i * 10, best = note === 'best';
+      if (best) s.text(6, y, '>', T.ok);
+      s.text(16, y, height, best ? T.ok : i === 0 ? T.text : T.dim);
+      s.text(74, y, air, T.faint);
+      s.text(132, y, catchG, T.faint);
+      if (note === 'spun') s.text(174, y, 'spun', T.warn);
+    });
+    footer(s, 'A clear   hold A record', 'B back');
+  } },
+
+  // RULER, the app of the "Write your first app" tutorial, after each of its
+  // first three steps. `text` is the string its onDraw centres, and `hint` is
+  // its footer hint.
+  ruler: { w: 240, h: 135, draw(s, st = {}) {
+    s.clear();
+    statusBar(s, 'RULER', T.cyan);
+    if (st.text) s.text(s.w >> 1, s.h >> 1, st.text, T.text, 12, 'mc');
+    if (st.hint) footer(s, st.hint, null);
   } },
 };
 

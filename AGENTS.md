@@ -5,12 +5,15 @@ the M5Stack StickS3, built with PlatformIO on the Arduino framework.
 
 ## Read first
 
-- [docs/architecture.md](docs/architecture.md): the layers, and how apps,
-  capabilities and console pages register.
-- [docs/writing-apps.md](docs/writing-apps.md): the app template and the rules
-  an app follows.
-- [docs/theme.md](docs/theme.md): colours and fonts.
-- [docs/device.md](docs/device.md): pins, power, battery and the board's quirks.
+- [docs/explanation/architecture.md](docs/explanation/architecture.md): the
+  layers, and how apps, capabilities and console pages register.
+- [docs/reference/app.md](docs/reference/app.md): the app contract and the
+  rules an app follows.
+- [docs/tutorials/first-app.md](docs/tutorials/first-app.md): a complete small
+  app to start from.
+- [docs/reference/theme.md](docs/reference/theme.md): colours and fonts.
+- [docs/reference/device.md](docs/reference/device.md): pins, power, battery and
+  the board's quirks.
 
 ## Commands
 
@@ -30,7 +33,7 @@ pio device monitor             # the serial log, 115200 baud
 
 ## Rules
 
-[docs/writing-apps.md](docs/writing-apps.md) holds the rules for an app. These
+[docs/reference/app.md](docs/reference/app.md) holds the rules for an app. These
 four hold for every change:
 
 - An app is one directory under `src/apps/`. Adding or removing it changes no
@@ -39,8 +42,8 @@ four hold for every change:
   stops the peripherals, so call no M5Unified `begin` or power function from an
   app.
 - A layer includes only the layers below it, in the order
-  [docs/architecture.md](docs/architecture.md) draws them. `mathx/` includes no
-  Arduino header.
+  [docs/explanation/architecture.md](docs/explanation/architecture.md) draws
+  them. `mathx/` includes no Arduino header.
 - Logic that the screen cannot prove goes in `mathx/`, with a host test in
   `test/test_<name>/`.
 
@@ -87,6 +90,9 @@ ALWAYS FOLLOW these rules when writing docs, comments or docstrings in this repo
 ### Markdown
 
 Docs are written in GitHub Flavored Markdown.
+
+Docs under `docs/` are sorted into the four Diataxis kinds: `tutorials/`,
+`how-to/`, `reference/` and `explanation/`. A page holds one kind.
 
 ### Docstrings
 
