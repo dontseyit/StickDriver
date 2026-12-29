@@ -2,6 +2,13 @@
 
 Each release has a section here. Its text is also the release's notes on GitHub.
 
+## 0.2.3
+
+The same apps on a newer platform and newer M5Stack libraries.
+
+- Platform: Arduino core 3.3.13 on ESP-IDF 5.5.6.
+- Libraries: M5GFX 0.3.2 and M5Unified 0.3.2.
+
 ## 0.2.2
 
 A rebuilt project site. The firmware is the same as 0.2.1 apart from its
