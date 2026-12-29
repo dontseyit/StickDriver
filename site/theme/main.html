@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ page.title|e ~ ' - ' if not page.is_homepage }}StickDriver</title>
+<meta name="description" content="{{ page.meta.summary|e }}">
+<link rel="stylesheet" href="{{ 'css/site.css'|url }}">
+<script defer src="{{ 'js/fonts.js'|url }}"></script>
+<script defer src="{{ 'js/screen.js'|url }}"></script>
+<script defer src="{{ 'js/site.js'|url }}"></script>
+<noscript><style>
+#open, #close, .find { display: none }
+@media (max-width: 59.99rem) { body { display: flex; flex-direction: column-reverse } #index { display: block; position: static; width: auto; height: auto; border: 0 } }
+</style></noscript>
+</head>
+<body{% if page.is_homepage %} class="home"{% endif %}>
+<a class="skip" href="#main">Skip to the page</a>
+{# The rows of one group of the index. A label holds the rows it names. #}
+{% macro rows(items) %}{% for p in items %}{% if p.is_section %}<li class="label"><span>{{ p.title|e }}</span><ul>{{ rows(p.children) }}</ul></li>{% else %}<li data-find="{{ p.meta.find|e }}"><a href="{{ p.url|url }}"{% if p == page %} aria-current="page"{% endif %}><b>{{ p.title|e }}</b><small>{{ p.meta.summary|e }}</small></a></li>{% endif %}{% endfor %}{% endmacro %}
+<div id="index" popover="manual">
+  <header class="bar"><a href="{{ nav.homepage.url|url }}">StickDriver</a><button id="close" autofocus>Close</button></header>
+  <label class="find">Find a page<input type="search" id="find" autocomplete="off"></label>
+  <nav aria-label="All pages">
+  {% for s in nav if s.is_section %}
+    {% set count = namespace(pages=0) %}{% for c in s.children %}{% set count.pages = count.pages + (c.children|length if c.is_section else 1) %}{% endfor %}
+    {# On the home page a group has the id its heading has in docs/README.md, so a link to it lands here. #}
+    <section{% if page.is_homepage %} id="{{ s.title|lower|replace(' ', '-') }}"{% endif %}><h2>{{ s.title|e }} <span>{{ count.pages }}</span></h2>
+    <ul>{{ rows(s.children) }}</ul></section>
+  {% endfor %}
+  <p id="none" hidden>No page matches.</p>
+  </nav>
+  <footer id="count" role="status">{{ nav.pages|length - 1 }} pages</footer>
+</div>
+<div id="page">
+  <header class="bar">
+    <button id="open" aria-controls="index" aria-expanded="false">Index</button>
+    <p class="title"><span>{{ ((page.ancestors|last).title if page.ancestors else 'StickDriver')|e }}</span></p>
+    <nav aria-label="Site"><a class="flash" href="{{ nav.homepage.url|url }}#flash">Flash</a><a href="{{ config.repo_url }}">GitHub</a></nav>
+  </header>
+  <main id="main">
+  {% if page.is_homepage %}{% include "home.html" %}{% else %}
+    <article>{{ page.content }}</article>
+    <nav class="next" aria-label="Next pages">
+      {% if page.previous_page %}<a class="button" href="{{ page.previous_page.url|url }}">← {{ page.previous_page.title|e }}</a>{% endif %}
+      {% if page.next_page %}<a class="button" href="{{ page.next_page.url|url }}">{{ page.next_page.title|e }} →</a>{% endif %}
+    </nav>
+  {% endif %}
+  </main>
+</div>
+<dialog id="zoom" closedby="any" aria-label="The screen, enlarged"><form method="dialog"><button>Close</button></form><figure><img alt=""><figcaption></figcaption></figure></dialog>
+</body>
+</html>

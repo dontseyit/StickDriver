@@ -1,6 +1,6 @@
-# Publishes site/ to GitHub Pages, with README.md and the docs beside it and
-# the latest release's firmware in site/firmware/ for the flasher. In the repository settings, set
-# Pages > Build and deployment > Source to "GitHub Actions" once.
+# Builds the docs site with MkDocs and publishes it to GitHub Pages, with the
+# latest release's firmware beside it for the flasher. In the repository
+# settings, set Pages > Build and deployment > Source to "GitHub Actions" once.
 name: Pages
 
 on:
@@ -32,6 +32,16 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r site/requirements.txt
+      # The test builds the site once on its own. A broken link, a page the
+      # index does not list or a lost code block stops the deployment.
+      - name: Check the site
+        run: python site/test_site.py
+      - name: Build the site
+        run: mkdocs build --strict -f site/mkdocs.yml
       # The browser fetches the firmware from the page's own origin, because
       # release downloads carry no CORS header. Before the first release the
       # site deploys without firmware, and the page says so.
@@ -41,18 +51,12 @@ jobs:
         run: |
           latest=$(gh release list --exclude-drafts --exclude-pre-releases --limit 1 --json tagName --jq '.[].tagName')
           if [ -n "$latest" ]; then
-            mkdir -p site/firmware
-            gh release download "$latest" --dir site/firmware
+            mkdir -p site/out/firmware
+            gh release download "$latest" --dir site/out/firmware
           fi
-      # The site's one page renders Markdown in the browser, so the files ship as
-      # they are: README.md is the overview, and docs/ holds every other page.
-      - name: Check the docs and their links
-        run: node tools/test_site_docs.mjs
-      - name: Add the README and the docs
-        run: cp README.md site/README.md && cp -r docs site/docs
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: site
+          path: site/out
       - id: deployment
         uses: actions/deploy-pages@v4

@@ -1,0 +1,139 @@
+@font-face { font-family: Jersey; src: url(../font/jersey/Jersey20-Regular.ttf) }
+@font-face { font-family: Chakra; font-weight: 400; src: url(../font/chakra_petch/ChakraPetch-Regular.ttf) }
+@font-face { font-family: Chakra; font-weight: 500 700; src: url(../font/chakra_petch/ChakraPetch-Medium.ttf) }
+:root {
+  /* The roles of src/ui/Theme.h at their page values. Dark only. */
+  color-scheme: dark;
+  --paper: #16191F; --ink: #E2E8EE;
+  --line: #8D96A0; --grey: #8D96A0;
+  --faint: #333A46; --sky: #39C5CF; --amber: #FFB300;
+}
+* { box-sizing: border-box; border-radius: 0 }
+[hidden] { display: none !important }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 400 1.0625rem/1.6 Chakra, sans-serif }
+h1, h2, h3, .title, .button, .bar button, .bar a { font-family: Jersey, sans-serif; font-weight: 400; line-height: 1.1; text-wrap: balance }
+a { color: inherit; text-decoration-thickness: 2px; text-underline-offset: 3px }
+a:hover { background: var(--sky); color: var(--paper) }
+:focus-visible { outline: 4px solid var(--ink); outline-offset: 2px }
+#index li a:focus-visible { outline-offset: -4px }
+#index li [aria-current]:focus-visible { outline-color: var(--sky) }
+.skip { position: absolute; left: -99rem; z-index: 9 } .skip:focus { left: 1rem; top: 1rem; background: var(--paper) }
+
+/* raised = acts */
+.button, .bar button, .bar nav a { display: inline-block; padding: .3em .7em; font-size: 1.6875rem; text-decoration: none; cursor: pointer;
+  color: var(--ink); background: var(--paper); border: 4px solid var(--line); box-shadow: 6px 6px 0 var(--line) }
+:is(.button, .bar button, .bar nav a):active { translate: 4px 4px; box-shadow: 2px 2px 0 var(--line) }
+.button.main { background: var(--ink); color: var(--paper) } .button.main:hover { background: var(--sky); color: var(--paper) }
+.bar button, .bar nav a { padding: .1em .5em; box-shadow: 4px 4px 0 var(--line) }
+
+.bar { display: flex; align-items: center; gap: 1rem; padding: .75rem 1rem; border-bottom: 2px solid var(--line); background: var(--paper) }
+/* Amber is the colour of the project's name. */
+.bar > a { font-size: 2.125rem; text-decoration: none; margin-right: auto; color: var(--amber) }
+.bar nav { display: flex; gap: 1rem }
+.title { flex: 1; margin: 0; font-size: 2.125rem; text-transform: uppercase; text-align: center; white-space: nowrap; min-width: 0;
+  background: repeating-linear-gradient(var(--line) 0 2px, transparent 2px 7px) center / 100% 30px no-repeat }
+.title span { background: var(--paper); padding: 0 .75rem; display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: top }
+
+#index { inset: 0 auto 0 0; width: min(24rem, 88vw); height: 100dvh; max-height: none; margin: 0; padding: 0; border: 0; border-right: 4px solid var(--line);
+  background: var(--paper); color: var(--ink); flex-direction: column }
+#index:popover-open { display: flex }
+#index::backdrop { background: #0008 }
+#index nav { position: relative; overflow-y: auto; flex: 1; overscroll-behavior: contain }
+#index h2 { display: flex; justify-content: space-between; margin: 0; padding: 1.25rem 1rem .35rem; font-size: 1.6875rem; text-transform: uppercase; border-bottom: 2px solid var(--line) }
+#index h2 span { color: var(--grey) }
+#index ul { list-style: none; margin: 0; padding: 0 }
+#index li a { display: block; padding: .6rem 1rem; text-decoration: none; border-bottom: 1px solid var(--faint) }
+#index b, .cards b { display: block; font-weight: 500; line-height: 1.3 }
+#index small, .cards small { display: block; font-size: .875rem; line-height: 1.4; color: var(--grey) }
+#index a:hover small, .cards a:hover small { color: inherit }
+#index [aria-current] { background: var(--ink); color: var(--paper) } #index [aria-current] small { color: inherit }
+#index footer, #none { padding: .6rem 1rem; margin: 0; color: var(--grey) } #index footer { border-top: 2px solid var(--line) }
+/* A label names the rows after it inside a group. */
+.label > span { display: block; padding: .6rem 1rem; font-size: .875rem; color: var(--grey); border-bottom: 1px solid var(--faint) }
+.find { padding: .75rem 1rem; font-size: .875rem; color: var(--grey) }
+.find input { display: block; width: 100%; padding: .4rem .6rem; font: inherit; font-size: 1.0625rem; color: var(--ink); background: var(--paper); border: 4px solid var(--line) }
+
+#main { padding: 2rem 1.25rem 5rem; max-width: 62rem; margin: auto; overflow-wrap: break-word }
+article > :is(p, ul, ol, h1, h2, h3, blockquote) { max-width: 66ch }
+h1 { font-size: 3.375rem; margin: 0 0 1rem } main h2 { font-size: 2.5625rem; margin: 3rem 0 .75rem } h3 { font-size: 1.6875rem; margin: 2rem 0 .5rem }
+.table { overflow-x: auto; margin: 1.25rem 0; border: 4px solid var(--line) }
+table { border-collapse: collapse; width: 100%; font-size: 1rem; line-height: 1.45 }
+th { text-align: left; background: var(--ink); color: var(--paper); font-weight: 500 }
+th:empty { padding: 0 } th, td { padding: .5rem .75rem; vertical-align: top } td { border-top: 1px solid var(--faint) }
+td + td, th + th { border-left: 1px solid var(--faint) }
+code, kbd { overflow-wrap: anywhere; font-family: ui-monospace, Menlo, monospace; font-size: .875em; background: var(--faint); padding: .1em .3em }
+h1 code, h2 code, h3 code { font: inherit; background: none; padding: 0 }
+a:hover code { background: none }
+pre { overflow-x: auto; overflow-wrap: normal; padding: 1rem; border: 4px solid var(--line) } pre code { overflow-wrap: normal; background: none; padding: 0 }
+blockquote { margin-inline: 0; padding-left: 1rem; border-left: 4px solid var(--line); color: var(--grey) }
+/* The border stands outside a screen, so the screen keeps its whole-number size. */
+figure { margin: 0 } figure img { box-sizing: content-box; display: block; max-width: calc(100% - 8px); height: auto; border: 4px solid var(--line) } figcaption { margin-top: 1rem; font-size: .875rem; color: var(--grey) }
+.shot { display: block; max-width: 100%; padding: 0; border: 0; background: none; cursor: zoom-in }
+/* Neighbouring screens form one strip. A screen keeps its own size, and its caption wraps to that width. */
+.shots { display: flex; flex-wrap: wrap; align-items: start; gap: 1.5rem; margin: 1.5rem 0 }
+.shots figure { display: table } .shots figcaption { display: table-caption; caption-side: bottom }
+.next { clear: both; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 1.25rem; margin-top: 4rem }
+#zoom { max-width: 96vw; padding: 1rem; background: var(--paper); border: 4px solid var(--line) } #zoom::backdrop { background: #000A }
+#zoom img { margin-top: 1rem } #zoom button { font: 400 1.6875rem/1 Jersey; padding: .2em .5em; color: var(--ink); background: var(--paper); border: 4px solid var(--line) }
+
+/* The name runs above both columns, because the stick is wider than a picture. For the same reason the columns part later.
+   The name has eleven letters, so its smallest size is 4rem: it fits a 320px screen. */
+.hero { display: grid; gap: 2rem 4rem } .hero h1 { grid-column: 1 / -1; font-size: clamp(4rem, 18vw, 8.5rem); line-height: .8; margin: 0; color: var(--amber) }
+.hero p, .hero li { font-size: 1.25rem; max-width: 34ch } .acts { display: flex; flex-wrap: wrap; align-items: center; gap: 1.25rem }
+@media (min-width: 80rem) { .hero:has(figure) { grid-template-columns: 1fr auto; align-items: center } }
+.cards { list-style: none; padding: 0; display: grid; gap: 1.5rem; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)) }
+.cards a { display: block; height: 100%; padding: .9rem 1rem; border: 4px solid var(--line); text-decoration: none }
+
+/* The stick, drawn as an outline. It turns when an app runs in landscape. Its rules keep the names they were written with. */
+.stage {
+  --bg: #16191F; --surface: #1F232B; --line: #333A46; --text: #E2E8EE; --dim: #8D96A0; --screen: #0A0C10; --bezel: #07090C;
+  --read: Chakra, sans-serif; --gutter: 1.25rem; --px: 2;
+}
+.stage {
+  --sw: calc(135px * var(--px)); --sh: calc(240px * var(--px));
+  --body-w: calc(var(--sw) + 44px); --body-h: calc(var(--sh) + 120px);
+  width: var(--body-h); max-width: 100%; height: var(--body-h);
+  display: grid; place-items: center; position: relative;
+}
+.stick {
+  position: relative; width: var(--body-w); height: var(--body-h);
+  border: 1.5px solid var(--line); border-radius: 28px;
+  background: linear-gradient(180deg, var(--surface), var(--bg) 70%);
+  transition: transform 420ms cubic-bezier(.3,.7,.2,1);
+}
+.stage[data-orient="landscape"] .stick { transform: rotate(-90deg); }
+.stick .glass {
+  position: absolute; left: 22px; top: 26px; width: var(--sw); height: var(--sh);
+  background: var(--screen); outline: 6px solid var(--bezel); border-radius: 2px; overflow: hidden;
+}
+.stick .glass > svg {
+  position: absolute; left: 50%; top: 50%;
+  width: var(--sw); height: var(--sh); max-width: none; transform: translate(-50%, -50%);
+}
+.stage[data-orient="landscape"] .stick .glass > svg {
+  width: var(--sh); height: var(--sw); transform: translate(-50%, -50%) rotate(90deg);
+}
+.stick .btn {
+  position: absolute; cursor: pointer; border: 1.5px solid var(--line); background: var(--surface);
+  color: var(--dim); font: 700 0.8rem/1 var(--read); display: grid; place-items: center;
+  touch-action: manipulation; user-select: none;
+}
+.stick .btn:hover { color: var(--text); border-color: var(--dim); }
+.stick .btn:active { background: var(--line); }
+.stick .btn-a { left: 50%; bottom: 30px; width: 76px; height: 30px; margin-left: -38px; border-radius: 15px; }
+.stick .btn-b { right: -9px; top: 120px; width: 9px; height: 58px; border-radius: 0 6px 6px 0; border-left: 0; }
+.stick .btn-b span { position: absolute; left: 16px; }
+.stage[data-orient="landscape"] .btn span { transform: rotate(90deg); }
+@media (prefers-reduced-motion: reduce) { .stick { transition: none; } }
+@media (min-width: 641px) { .stage { --px: 1.5; } }
+/* On a phone the turned stick spans the column, so its size follows the width. */
+@media (max-width: 640px) {
+  .stage { --sh: min(300px, calc(100vw - 2 * var(--gutter) - 120px)); --sw: calc(var(--sh) * 0.5625); }
+}
+
+@media (max-width: 30rem) { .bar .flash { display: none } }
+@media (min-width: 60rem) {
+  body { display: grid; grid-template-columns: 22rem minmax(0, 1fr) }
+  #index { display: flex; position: sticky; top: 0; width: auto }
+  #open, #close { display: none }
+}

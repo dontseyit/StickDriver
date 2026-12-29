@@ -9,6 +9,6 @@
 
 namespace sd {
 
-constexpr char kVersion[] = "0.2.1";
+constexpr char kVersion[] = "0.2.2";
 
 }  // namespace sd

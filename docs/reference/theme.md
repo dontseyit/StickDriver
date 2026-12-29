@@ -100,6 +100,9 @@ status colours keep their device values.
 | `kDim` | `#7D8590` | `#8D96A0` |
 | `kFaint` | `#4A525E` | `#5C6572` |
 
+Pages set headings and buttons in Jersey 20, and text in Chakra Petch. The site
+serves both from its own files.
+
 A screen is shown as a redraw of its draw code at a whole-number scale. It
 keeps its own `kBg`, so it reads as the panel set into the page.
 

@@ -1,0 +1,36 @@
+{# The home page. Its text comes from the README's opening and from the index.
+   This file holds only the labels and hints of its own controls. #}
+<div class="hero">
+  <h1>StickDriver</h1>
+  <div>
+    {{ page.meta.intro }}
+    <p class="acts">
+      <a class="button main" href="{{ 'tutorials/first-steps.html'|url }}">Get started</a>
+      <span id="flash">
+        <esp-web-install-button manifest="firmware/manifest.json">
+          <button slot="activate" class="button">Flash StickDriver <span class="fw-version"></span></button>
+          <span slot="unsupported">This browser cannot flash a device. Open this page in Chrome or Edge on a computer.</span>
+          <span slot="not-allowed">Flashing works only on an <code>https://</code> page.</span>
+        </esp-web-install-button>
+      </span>
+    </p>
+  </div>
+  <figure>
+    <div class="stage" tabindex="0" aria-label="StickS3 drawing. Press A or B.">
+      <div class="stick">
+        <div class="glass" aria-hidden="true"></div>
+        <button class="btn btn-a" data-btn="A" aria-label="Button A">A</button>
+        <button class="btn btn-b" data-btn="B" aria-label="Button B"><span>B</span></button>
+      </div>
+    </div>
+    <figcaption>Try the launcher here. Press <kbd>B</kbd> to move and <kbd>A</kbd> to open, and hold <kbd>B</kbd> to go back.</figcaption>
+  </figure>
+</div>
+
+{# The first two groups of the index, the tutorials and the how-to guides, as cards. #}
+{% macro cards(items) %}{% for p in items %}{% if p.is_section %}{{ cards(p.children) }}{% else %}<li><a href="{{ p.url|url }}"><b>{{ p.title|e }}</b><small>{{ p.meta.summary|e }}</small></a></li>{% endif %}{% endfor %}{% endmacro %}
+{% for s in nav if s.is_section %}{% if loop.index <= 2 %}
+<h2>{{ s.title|e }}</h2>
+<ul class="cards">{{ cards(s.children) }}</ul>
+{% endif %}{% endfor %}
+<script type="module" src="https://unpkg.com/esp-web-tools@10.5.2/dist/web/install-button.js?module"></script>

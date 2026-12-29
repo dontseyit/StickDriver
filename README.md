@@ -14,15 +14,9 @@ StickDriver is a versatile firmware for [M5Stack StickS3](https://docs.m5stack.c
 
 - It's pocket instrument with a launcher, a web console, a system and diagnostics screen and of course evergrowing list of tools and games.
 
-
-<!-- site:stick -->
-
-
 ## Flash it now
 
 **[→ Flash StickDriver in your browser](https://dontseyit.github.io/stickdriver/#flash).** You need a USB-C cable and a StickS3. Connect, pick the port, and enjoy the multi-tool.
-
-<!-- site:flasher -->
 
 [Get started](docs/tutorials/first-steps.md) walks through the first flash, the buttons and a first reading. The [docs](docs/README.md) cover every app.
 
