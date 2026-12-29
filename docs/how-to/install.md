@@ -6,7 +6,7 @@ Install StickDriver from the browser, or build it from source.
 
 The flasher needs Chrome or Edge on a computer and a USB-C cable.
 
-1. Open the [browser flasher](https://dontseyit.github.io/stickdriver/#flash).
+1. Open the [browser flasher](https://dontseyit.github.io/StickDriver/#flash).
 2. Connect the stick over USB-C.
 3. Press the install button and select the stick's port.
 4. Answer the installer's question about erasing the device. Erase it on the

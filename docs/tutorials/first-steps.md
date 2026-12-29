@@ -11,7 +11,7 @@ buttons and take a first reading with LEVEL.
 
 ## Step 1: Flash the firmware
 
-1. Open the [browser flasher](https://dontseyit.github.io/stickdriver/#flash).
+1. Open the [browser flasher](https://dontseyit.github.io/StickDriver/#flash).
 2. Connect the stick over USB-C.
 3. Press the install button and select the stick's port.
 4. The installer asks whether to erase the device. This is a first install, so

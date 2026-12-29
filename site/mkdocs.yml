@@ -1,7 +1,7 @@
 # The docs site. hooks.py builds the nav from docs/README.md, so this file has
 # none. Build it in the exported tree: `mkdocs build --strict -f site/mkdocs.yml`.
 site_name: StickDriver
-site_url: https://dontseyit.github.io/stickdriver/
+site_url: https://dontseyit.github.io/StickDriver/
 docs_dir: ../docs
 site_dir: out
 use_directory_urls: false
