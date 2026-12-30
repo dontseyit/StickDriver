@@ -11,8 +11,8 @@ The pages are sorted by what you need.
 
 ## Tutorials
 
-- [Get started with StickDriver](tutorials/first-steps.md): flash the stick and take a first reading.
-- [Write your first app](tutorials/first-app.md): add an app to the launcher, in one file.
+- [Get started with StickDriver](tutorials/first-steps.md): flash the stick, learn the two buttons and take a first reading.
+- [Write your first app](tutorials/first-app.md): build a working app in one file and watch it appear in the launcher.
 
 ## How-to guides
 
@@ -20,16 +20,16 @@ Use the stick:
 
 - [Install or update the firmware](how-to/install.md): from the browser or from source.
 - [Connect a phone](how-to/connect-a-phone.md): join the stick's own network.
-- [Write a note](how-to/write-a-note.md): type on a phone, read on the stick.
+- [Write a note](how-to/write-a-note.md): type on a phone, read it on the stick.
 - [Calibrate the level](how-to/calibrate-the-level.md): zero it to about 0.1°.
-- [Calibrate the microphone](how-to/calibrate-the-microphone.md): match a sound level meter.
+- [Calibrate the microphone](how-to/calibrate-the-microphone.md): match it to a sound level meter.
 
 Build on the framework:
 
 - [Add a sensor](how-to/add-a-sensor.md): one driver file for a part on PORT.A.
-- [Add a page to the console](how-to/add-a-console-page.md): a web page beside a feature's code.
+- [Add a page to the console](how-to/add-a-console-page.md): a web page beside the feature's code.
 - [Add a peripheral](how-to/add-a-peripheral.md): a new capability bit and its rules.
-- [Develop with an agent](how-to/develop-with-an-agent.md): what the repository gives a coding agent.
+- [Develop with an agent](how-to/develop-with-an-agent.md): what the repository gives a coding agent, and how to run a session.
 
 ## Reference
 

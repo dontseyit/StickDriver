@@ -155,7 +155,7 @@ def on_page_markdown(markdown, page, config, files):
     page.meta["summary"] = config.extra["blurbs"].get(page.file.src_uri, "")
     if page.is_homepage:
         page.meta["intro"] = intro((SITE.parent / "README.md").read_text(encoding="utf-8"))
-        page.meta["summary"] = re.sub(r"<[^>]+>", "", page.meta["intro"].split("</p>")[0])
+        page.meta["summary"] = " ".join(re.sub(r"<[^>]+>", "", page.meta["intro"].split("</p>")[0]).split())
     # The pages reach the screens through site/, where GitHub finds them.
     markdown = markdown.replace("../site/screens/", "screens/")
     return unlink_sources(github_lists(markdown), page.file.src_uri, config.repo_url)

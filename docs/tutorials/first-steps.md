@@ -1,7 +1,7 @@
 # Get started with StickDriver
 
-In this tutorial we flash StickDriver onto a StickS3, move around with its two
-buttons and take a first reading with LEVEL.
+In this tutorial we flash StickDriver onto a StickS3, learn its two buttons and
+take a first reading with LEVEL.
 
 ## Before you begin
 

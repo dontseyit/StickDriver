@@ -5,63 +5,85 @@
  ▀▀▀    ▀    ▀▀▀   ▀▀▀  ▀   ▀ ▀▀▀▀  ▀   ▀  ▀▀▀    ▀   ▀▀▀▀▀ ▀   ▀
 ```
 
-StickDriver is a versatile firmware for [M5Stack StickS3](https://docs.m5stack.com/en/core/StickS3)
+StickDriver is firmware for the [M5Stack StickS3](https://docs.m5stack.com/en/core/StickS3),
+built as a sandbox for pocket instruments.
 
-- It is a stable starting point to build your own application.
-  - A firmware base and sandbox that facilitates easy development and stability.
-  - Device hardware is already wired up and arbitrated behind the capability layer.
-  - AGENTS.md and a packaged skill for application development.
+The hardware is already wired up and arbitrated behind a capability layer, so a
+new tool is one directory that changes nothing else. Flash the ready-made apps
+from your browser and carry a multi-tool in your pocket, or start from the
+sandbox and build your own.
 
-- It's pocket instrument with a launcher, a web console, a system and diagnostics screen and of course evergrowing list of tools and games.
+**TL;DR:** **[Flash StickDriver](https://dontseyit.github.io/StickDriver/#flash).**
 
-## Flash it now
+## The sandbox
 
-**[→ Flash StickDriver in your browser](https://dontseyit.github.io/StickDriver/#flash).** You need a USB-C cable and a StickS3. Connect, pick the port, and enjoy the multi-tool.
+StickDriver is built with one rule holds it together **"Adding a tool must not require 
+touching a tool that already works."** 
 
-[Get started](docs/tutorials/first-steps.md) walks through the first flash, the buttons and a first reading. The [docs](docs/README.md) cover every app.
+An app is one directory under `src/apps/`. It registers itself and declares the
+hardware it needs, and the framework cover the rest. There is no shared enum,
+switch statement or launcher list to edit, so adding or removing an app does not
+change any other file.
 
-## Two branches, two purposes
+The hardware rules are implemented with a capability layer. Addressing the real conflicts 
+such as the microphone not working while the speaker amplifier is on or
+PORT.A needs a power rail that M5Unified switches off at boot, WiFi and BLE
+share one radio etc. The capability layer holds these rules and arbitrates them, so
+an app asks for what it needs and don't carry the constraints itself.
 
-**`main`** is the pocket instrument. It has the launcher, the web console, the system screen and the apps listed under [Status](#status). Flash it from your browser, no toolchain required.
+This is what keeps development consistent and efficient, whether you write the
+code or an agent does. The hardware behaves the same way under every app, a new
+agent session or model picks up the same conventions, and the hardware-free
+maths runs as host tests on your laptop, tied to real measurements and real bugs
+from real world testing.
 
-With enough patience, there's more coming. See the [roadmap](docs/roadmap.md).
+The repository carries an [`AGENTS.md`](AGENTS.md) and a packaged skill for
+adding an app, so a coding agent starts from the project's conventions on its
+first message. [How to develop with an agent](docs/how-to/develop-with-an-agent.md)
+walks through a session.
 
-**[`sandbox`](https://github.com/dontseyit/stickdriver/tree/sandbox)** is the framework behind it, with nothing but the base apps. Start there if you'd rather build your own tools: `main` already has apps taking up flash memory.
-
-Since everyone develops with agents nowadays, sandbox also carries an [`AGENTS.md`](AGENTS.md) and a packaged skill. A new session picks up the project's conventions from them. See [How to develop with an agent](docs/how-to/develop-with-an-agent.md).
-
-## Build it yourself
-
-```bash
-git clone https://github.com/dontseyit/stickdriver
-cd stickdriver
-pio run -e sticks3            # build
-pio run -e sticks3 -t upload  # flash
-pio device monitor            # 115200, exception decoder on
-pio test -e native            # the hardware-free maths, on your laptop
-```
+Start from the [`sandbox`](https://github.com/dontseyit/stickdriver/tree/sandbox)
+branch: the framework and the base apps, with flash memory left for your own
+tools. [Write your first app](docs/tutorials/first-app.md) builds one step by
+step. [Architecture](docs/explanation/architecture.md) explains the layers and
+the reasons behind them.
 
 ## Why it exists
 
-I made this firmware to explore what the StickS3 can do, and to have a pocket device that does things as I carry it around, like a Sonic Screwdriver. That's where the name comes from.
+I made this firmware to explore what the StickS3 can do, and to have a pocket
+device that does things as I carry it around, like a Sonic Screwdriver. That is
+where the name comes from.
 
-I wasn't sure what to do with it, so I started with a clean architecture as the base. Whatever came next would then stay consistent and manageable. That means:
+I wasn't sure what to build first, so I started with a clean architecture as the
+base. Whatever came next would then stay consistent and manageable. Adding and
+removing a tool is easy. I don't have to think about hardware rules every time.
+A new agent session, or a new model, stays consistent. The code is easy to read,
+so I stay in the loop.
 
-- Adding and removing a tool is easy.
-- I don't have to think about hardware rules every time.
-- A new agent session, or a new model, stays consistent.
-- The code is easy to read, so I stay in the loop.
-- Code quality and stability stay high.
+The capability layer holds the real, specific hardware constraints in one place,
+so app authors don't carry them. Each app is developed in isolation and uses the
+hardware safely and consistently. The tests are tied to actual measurements and
+to bugs I hit while using the stick in real life.
 
-In a nutshell: the capability layer holds the real, specific hardware constraints in one place, so app authors don't carry them. It abstracts the hardware and gives apps one standard interface.
+It worked well enough that I kept using it, and I wanted to make it open source.
+[Architecture](docs/explanation/architecture.md) has the details.
 
-Each app is developed in isolation from the others and uses the hardware safely and consistently. The tests are tied to actual measurements and to bugs I hit while using the stick in real life.
+## Flash it from your browser
 
-It worked well enough that I kept using it, and I wanted to make it **open source**. [Architecture](docs/explanation/architecture.md) has the details.
+If you would rather use the stick than build for it, flash the ready-made
+firmware. You need a USB-C cable and a StickS3. Open the page in Chrome or Edge
+on a computer, connect, pick the port, and the multi-tool is on the stick.
 
-## Status
+**[Flash StickDriver in your browser](https://dontseyit.github.io/StickDriver/#flash).** 
+No toolchain required.
 
-It ships these apps today:
+This is the `main` branch and latest release. See [What ships today](#what-ships-today). 
+[Get started](docs/tutorials/first-steps.md) walks through the first flash, the two buttons and a first reading. The [docs](docs/README.md) cover every app.
+
+
+## What ships today
+
+These apps ship on `main`:
 
 - [CONSOLE](docs/reference/apps/console.md): a web interface served from the stick's own access point. It holds system information, logs and configuration.
 - [DIVERS](docs/reference/apps/divers.md): a formation shooter inspired by Galaxian (1979).
@@ -83,7 +105,10 @@ It ships these apps today:
   <img src="site/screens/notes.svg" width="240" alt="The NOTES screen">
 </p>
 
-I still run a larger private version on my own device, where I test and develop many other apps. A few of those aren't ready to be shared, and a couple have license concerns I haven't resolved. They're on the [roadmap](docs/roadmap.md) anyway.
+I still run a larger private version on my own device, where I test and develop
+many other apps. A few of those aren't ready to be shared, and a couple have
+license concerns I haven't resolved. They're on the [roadmap](docs/roadmap.md)
+anyway.
 
 | Capability | Framework | In use today |
 |---|---|---|
@@ -99,21 +124,34 @@ I still run a larger private version on my own device, where I test and develop 
 | PORT.A / EXT_5V (Grove, Hat) | ready (service) | BUS, SENSORS |
 | Infrared LED + receiver | capability rules only | driver on the [roadmap](docs/roadmap.md) |
 
-**On WiFi specifically:** StickDriver doesn't join a network, because it was meant to work off the grid. It only has a web console through its own access point, for debugging and configuration. Joining a network is on the [roadmap](docs/roadmap.md).
+**On WiFi specifically:** StickDriver doesn't join a network, because it was
+meant to work off the grid. It only has a web console through its own access
+point, for debugging and configuration. Joining a network is on the
+[roadmap](docs/roadmap.md).
 
-## Writing an app
+## Build it yourself
 
-Each app is one directory in `src/apps/`, and adding it changes no other file.
-
-If you're starting fresh, use the [`sandbox`](https://github.com/dontseyit/stickdriver/tree/sandbox) branch. [Write your first app](docs/tutorials/first-app.md) builds one step by step, and the [app reference](docs/reference/app.md) holds the rules.
+```bash
+git clone https://github.com/dontseyit/stickdriver
+cd stickdriver
+pio run -e sticks3            # build
+pio run -e sticks3 -t upload  # flash
+pio device monitor            # 115200, exception decoder on
+pio test -e native            # the hardware-free maths, on your laptop
+```
 
 ## AI Disclaimer
 
-I've been a software engineer for more than a decade, in life sciences. I don't have a hardware background, so the firmware was built with Claude Code.
+I've been a software engineer for more than a decade, in life sciences. I don't
+have a hardware background, so the firmware was built with Claude Code.
 
 ## Contributing
 
-There can be issues or inefficiencies, but I haven't made up my mind yet about accepting and handling pull requests. Don't hesitate to open an [issue](https://github.com/dontseyit/stickdriver/issues) to report a bug, start a discussion or request a feature. I can't promise a fast turnaround, but I read everything.
+There can be issues or inefficiencies, but I haven't made up my mind yet about
+accepting and handling pull requests. Don't hesitate to open an
+[issue](https://github.com/dontseyit/stickdriver/issues) to report a bug, start a
+discussion or request a feature. I can't promise a fast turnaround, but I read
+everything.
 
 If you want to send code, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
