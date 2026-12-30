@@ -98,8 +98,6 @@ site/theme/css/site.css
 site/theme/font/chakra_petch/ChakraPetch-Medium.ttf
 site/theme/font/chakra_petch/ChakraPetch-Regular.ttf
 site/theme/font/chakra_petch/OFL.txt
-site/theme/font/jersey/Jersey20-Regular.ttf
-site/theme/font/jersey/OFL.txt
 site/theme/js/site.js
 site/theme/overrides/home.html
 src/apps/AudioFolder.cpp

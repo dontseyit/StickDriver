@@ -84,32 +84,39 @@ all of it.
 
 ## External content
 
-Project material outside the firmware uses the same roles: web pages, release
-graphics and diagrams. It is dark only, and amber is kept for the project's
-name.
+Project material outside the firmware keeps amber for the project's name: web
+pages, release graphics and diagrams. Release graphics and diagrams use the
+device's roles and are dark only.
 
-Pages lift the grey ramp one step to ease long reading. Amber, cyan and the
-status colours keep their device values.
+The documentation site uses the
+[Paper Terminal](https://github.com/dontseyit/mkdocs-paperterminal) theme, with
+that theme's light and dark palettes. Links and focus rings stay in the theme's
+teal, from its accent `#286D7F`.
 
-| Role | Device | Pages |
+Amber keeps its device value on the site. It marks the project's name: the edge
+of the mark and the line under the name. The value is set once, as
+`extra.stickdriver.amber` in the site's `mkdocs.yml`.
+
+The stick on the home page is drawn dark in both schemes. Its body lifts the
+grey ramp one step, and its screen keeps the device values.
+
+| Role | Device | Stick body |
 |---|---|---|
 | `kBg` | `#0A0C10` | `#16191F` |
 | `kSurface` | `#161A22` | `#1F232B` |
 | `kLine` | `#2A313D` | `#333A46` |
 | `kText` | `#E6EDF3` | `#E2E8EE` |
 | `kDim` | `#7D8590` | `#8D96A0` |
-| `kFaint` | `#4A525E` | `#5C6572` |
 
-Pages set headings and buttons in Jersey 20, and text in Chakra Petch. The site
-serves both from its own files.
+Pages use the theme's typefaces. The stick's buttons are set in Chakra Petch,
+which the site serves from its own files.
 
 A screen is shown as a redraw of its draw code at a whole-number scale. It
 keeps its own `kBg`, so it reads as the panel set into the page.
 
 The project has two marks:
 
-- **The status bar**, with STICKDRIVER in amber, heads each web page and is the
-  favicon.
+- **The status bar**, with STICKDRIVER in amber, is the favicon.
 - **The text-block mark** draws Font0 with half blocks, two pixel rows a line.
   It opens the README and the serial log, and the boot screen draws the same
   mark in pixels.
