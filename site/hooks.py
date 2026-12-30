@@ -1,4 +1,5 @@
 """MkDocs hooks: they adapt docs/ for the site, so the pages stay plain Markdown."""
+import html
 import posixpath
 import re
 from pathlib import Path
@@ -14,6 +15,7 @@ ROW = re.compile(r"- \[([^\]]+)\]\(([^)#\s]+\.md)\)(?::\s*(.*?))?\s*$")
 LABEL = re.compile(r"([^\s\-|#<].*):\s*$")
 SHOTS = re.compile(r"<p>((?:<img [^>]*screens/[^>]*/>\s*)+)</p>")
 SHOT = re.compile(r'<img alt="([^"]*)" src="([^"]*screens/([^"/]+\.svg))"[^>]*/>')
+HEX_COLOR = re.compile(r"#[0-9a-fA-F]{6}\Z")
 
 
 def parse_index(text):
@@ -146,8 +148,20 @@ def on_config(config):
 def on_files(files, config):
     for screen in sorted(SCREENS.glob("*.svg")):
         files.append(File.generated(config, f"screens/{screen.name}", abs_src_path=str(screen)))
-    for script in ("fonts.js", "screen.js"):
-        files.append(File.generated(config, f"js/{script}", abs_src_path=str(SITE / script)))
+    assets = [
+        (SITE / "theme" / "css" / "site.css", "css/site.css"),
+        (SITE / "theme" / "js" / "site.js", "js/site.js"),
+        (SITE / "fonts.js", "js/fonts.js"),
+        (SITE / "screen.js", "js/screen.js"),
+        (SITE / "theme" / "font" / "chakra_petch" / "ChakraPetch-Regular.ttf",
+         "font/chakra_petch/ChakraPetch-Regular.ttf"),
+        (SITE / "theme" / "font" / "chakra_petch" / "ChakraPetch-Medium.ttf",
+         "font/chakra_petch/ChakraPetch-Medium.ttf"),
+        (SITE / "theme" / "font" / "chakra_petch" / "OFL.txt",
+         "font/chakra_petch/OFL.txt"),
+    ]
+    for source, destination in assets:
+        files.append(File.generated(config, destination, abs_src_path=str(source)))
     return files
 
 
@@ -165,3 +179,35 @@ def on_page_content(html, page, config, files):
     page.meta["find"] = headings(page.toc)
     html = shots(html)
     return html.replace("<table>", '<div class="table" tabindex="0"><table>').replace("</table>", "</table></div>")
+
+
+def on_post_page(output, page, config):
+    """Add the simulator assets and zoom dialog without replacing the shared shell."""
+    project = config.extra.get("stickdriver", {})
+    amber = project.get("amber", "#FFB300")
+    if not isinstance(amber, str) or not HEX_COLOR.fullmatch(amber):
+        raise PluginError("extra.stickdriver.amber must be a six-digit hexadecimal color.")
+
+    def relative(asset):
+        return html.escape(posixpath.relpath(asset, posixpath.dirname(page.url) or "."), quote=True)
+
+    head = (
+        f'<link rel="stylesheet" href="{relative("css/site.css")}">'
+        f'<style>:root{{--sd-amber:{html.escape(amber)};}}</style>'
+    )
+    output = output.replace("</head>", f"{head}</head>", 1)
+    flash_link = (
+        f'<a class="quiet-button flash-link" href="{relative("index.html")}#flash">Flash</a>'
+    )
+    output = output.replace('<button id="search-open"', f'{flash_link}<button id="search-open"', 1)
+
+    dialog = (
+        '<dialog id="zoom" closedby="any" aria-label="The screen, enlarged">'
+        '<form method="dialog"><button>Close</button></form>'
+        '<figure><img alt=""><figcaption></figcaption></figure></dialog>'
+    )
+    scripts = "".join(
+        f'<script defer src="{relative(f"js/{name}")}"></script>'
+        for name in ("fonts.js", "screen.js", "site.js")
+    )
+    return output.replace("</body>", f"{dialog}{scripts}</body>", 1)

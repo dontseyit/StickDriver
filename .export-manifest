@@ -100,9 +100,8 @@ site/theme/font/chakra_petch/ChakraPetch-Regular.ttf
 site/theme/font/chakra_petch/OFL.txt
 site/theme/font/jersey/Jersey20-Regular.ttf
 site/theme/font/jersey/OFL.txt
-site/theme/home.html
 site/theme/js/site.js
-site/theme/main.html
+site/theme/overrides/home.html
 src/apps/AudioFolder.cpp
 src/apps/FolderApp.h
 src/apps/HelpApp.cpp

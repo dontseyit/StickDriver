@@ -5,9 +5,37 @@ site_url: https://dontseyit.github.io/StickDriver/
 docs_dir: ../docs
 site_dir: out
 use_directory_urls: false
-theme: {name: null, custom_dir: theme}
+theme:
+  name: paperterminal
+  custom_dir: theme/overrides
 hooks: [hooks.py]
-plugins: []
+plugins:
+  - search
+  - paperterminal:
+      brand: StickDriver
+      mark: SD/
+      tagline: STICKS3 FIELD GUIDE
+      palette:
+        accent: "#286D7F"
+      default_scheme: system
+      audiences:
+        - name: Use the stick
+          description: Flash the firmware, take a first reading, and use the built-in tools.
+          links:
+            - label: Get started
+              page: tutorials/first-steps.md
+            - label: Install or update firmware
+              page: how-to/install.md
+        - name: Build on the framework
+          description: Add an app or a hardware capability.
+          links:
+            - label: Write your first app
+              page: tutorials/first-app.md
+            - label: Add a sensor
+              page: how-to/add-a-sensor.md
 validation: {omitted_files: warn, absolute_links: warn, unrecognized_links: warn, anchors: warn}
 # Links to files outside docs/ go here.
 repo_url: https://github.com/dontseyit/stickdriver
+extra:
+  stickdriver:
+    amber: "#FFB300"

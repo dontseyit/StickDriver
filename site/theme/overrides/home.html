@@ -1,0 +1,86 @@
+{% set paperterminal = config.extra.paperterminal %}
+<section class="home-intro stickdriver-home" aria-labelledby="stickdriver-title">
+  <div class="stickdriver-hero">
+    <div class="stickdriver-copy">
+      <p class="eyebrow">{{ paperterminal.tagline|e }}</p>
+      <h1 id="stickdriver-title">StickDriver</h1>
+      {{ page.meta.intro }}
+      <p class="stickdriver-actions">
+        <a class="stickdriver-button primary" href="{{ 'tutorials/first-steps.html'|url }}">Get started</a>
+        <span id="flash">
+          <esp-web-install-button manifest="{{ 'firmware/manifest.json'|url }}">
+            <button slot="activate" class="stickdriver-button">Flash StickDriver <span class="fw-version"></span></button>
+            <span slot="unsupported">This browser cannot flash a device. Open this page in Chrome or Edge on a computer.</span>
+            <span slot="not-allowed">Flashing works only on an <code>https://</code> page.</span>
+          </esp-web-install-button>
+        </span>
+      </p>
+    </div>
+    <figure class="stickdriver-device">
+      <div class="stage" tabindex="0" aria-label="StickS3 drawing. Press A or B.">
+        <div class="stick">
+          <div class="glass" aria-hidden="true"></div>
+          <button class="btn btn-a" data-btn="A" aria-label="Button A">A</button>
+          <button class="btn btn-b" data-btn="B" aria-label="Button B"><span>B</span></button>
+        </div>
+      </div>
+      <figcaption>Try the launcher here. Press <kbd>B</kbd> to move and <kbd>A</kbd> to open, and hold <kbd>B</kbd> to go back.</figcaption>
+    </figure>
+  </div>
+</section>
+
+{% if paperterminal.audiences %}
+  <section class="audience-paths" aria-labelledby="paths-title">
+    <div class="section-heading">
+      <p class="eyebrow">CHOOSE YOUR PATH</p>
+      <h2 id="paths-title">What are you here to do?</h2>
+    </div>
+    <div class="path-grid">
+    {% for audience in paperterminal.audiences %}
+      <article class="path-card">
+        <p class="path-index">0{{ loop.index }}</p>
+        <h3>{{ audience.name|e }}</h3>
+        {% if audience.description %}<p>{{ audience.description|e }}</p>{% endif %}
+        <ul>
+        {% for item in audience.links %}
+          <li><a href="{{ item.target.url|url }}">
+            <span>{{ item.label|default(item.target.title, true)|e }}</span>
+            <span aria-hidden="true">→</span>
+          </a></li>
+        {% endfor %}
+        </ul>
+      </article>
+    {% endfor %}
+    </div>
+  </section>
+{% endif %}
+
+<section class="browse-paths" aria-labelledby="browse-title">
+  <div class="section-heading">
+    <p class="eyebrow">BROWSE THE FIELD GUIDE</p>
+    <h2 id="browse-title">All documentation</h2>
+  </div>
+  <div class="browse-grid">
+  {% for item in nav.items %}
+    {% if item.is_section %}
+      <section class="browse-group" id="{{ item.title|lower|replace(' ', '-') }}">
+        <h3>{{ item.title|e }}</h3>
+        <ul>
+        {% for child in item.children %}
+          {% if child.is_page %}
+            <li><a href="{{ child.url|url }}">{{ child.title|e }}</a></li>
+          {% elif child.is_section %}
+            <li class="browse-subgroup">{{ child.title|e }}</li>
+            {% for nested in child.children if nested.is_page %}
+              <li><a href="{{ nested.url|url }}">{{ nested.title|e }}</a></li>
+            {% endfor %}
+          {% endif %}
+        {% endfor %}
+        </ul>
+      </section>
+    {% endif %}
+  {% endfor %}
+  </div>
+</section>
+
+<script type="module" src="https://unpkg.com/esp-web-tools@10.5.2/dist/web/install-button.js?module"></script>

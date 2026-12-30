@@ -1,1 +1,2 @@
 mkdocs==1.6.1
+mkdocs-paperterminal @ git+https://github.com/dontseyit/mkdocs-paperterminal.git@d816f6afe721c37a2cae5d5f2c89570bc643b406

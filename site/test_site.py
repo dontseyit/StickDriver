@@ -17,6 +17,7 @@ from hooks import (LINK, github_lists, github_slug, intro, leaves_docs, parse_in
 SITE = Path(__file__).parent
 DOCS = SITE.parent / "docs"
 REPO = "https://github.com/dontseyit/stickdriver"
+SITE_PREFIX = "/StickDriver/"
 
 INDEX = """# StickDriver documentation
 
@@ -75,11 +76,17 @@ subprocess.run([sys.executable, "-m", "mkdocs", "build", "--strict", "-q",
 
 sources = sorted(DOCS.rglob("*.md"))
 pages = sorted(out.rglob("*.html"))
-assert len(pages) == len(sources), "a page is missing or one too many was built"
+content_pages = [page for page in pages if page.relative_to(out).as_posix() != "404.html"]
+assert len(content_pages) == len(sources), "a page is missing or one too many was built"
 for page in pages:
     for url in re.findall(r'(?:href|src)="([^"#?]+)', page.read_text(encoding="utf-8")):
         if not url.startswith(("https://", "http://", "data:")):
-            assert not url.startswith("/") and (page.parent / url).exists(), f"{page}: no file {url}"
+            if url.startswith(SITE_PREFIX):
+                target = out / url[len(SITE_PREFIX):]
+            else:
+                assert not url.startswith("/"), f"{page}: unexpected absolute path {url}"
+                target = page.parent / url
+            assert target.exists(), f"{page}: no file {url}"
 
 FENCE = re.compile(r"^ *```.*?^ *```$", re.M | re.S)
 for source in sources:
@@ -91,7 +98,7 @@ for source in sources:
             assert (source.parent / target.split("#")[0]).exists(), f"{name}: no file {target}"
     if source == DOCS / "README.md":
         continue
-    article = re.search(r"<article>(.*)</article>", (out / name).with_suffix(".html").read_text(encoding="utf-8"), re.S)[1]
+    article = re.search(r"<article(?:\s[^>]*)?>(.*?)</article>", (out / name).with_suffix(".html").read_text(encoding="utf-8"), re.S)[1]
     assert article.count("<pre>") == len(FENCE.findall(text)), f"{name}: a code block is lost"
     items = re.findall(r"^ *(?:[-*]|\d+\.) ", FENCE.sub("", text), re.M)
     assert article.count("<li>") == len(items), f"{name}: a list item is lost"
@@ -100,7 +107,11 @@ home = (out / "index.html").read_text(encoding="utf-8")
 level = (out / "reference/apps/level.html").read_text(encoding="utf-8")
 assert 'class="stage"' in home and 'data-btn="A"' in home and 'data-btn="B"' in home, "the stick is gone"
 assert 'id="flash"' in home, "the docs link the flasher as #flash"
-assert 'id="reference"' in home, "docs/tutorials/first-steps.md links the index's Reference group"
+assert 'class="quiet-button flash-link" href="index.html#flash"' in home, "the site-wide flash link is missing"
+assert 'id="reference"' in home and 'id="tutorials"' in home, "README group links need matching home anchors"
+assert "Use the stick" in home and "Build on the framework" in home, "audience paths are missing"
+assert "--sd-amber:#FFB300" in home, "the configured project amber is missing"
+assert 'href="../../index.html#flash"' in level, "the site-wide flash link is missing"
 assert 'aria-current="page"' in level and '<div class="shots">' in level
 assert f'href="{REPO}/blob/main/src/core/App.h"' in (out / "reference/app.html").read_text(encoding="utf-8")
 for url in re.findall(r"url\(([^)]+)\)", (out / "css/site.css").read_text(encoding="utf-8")):
