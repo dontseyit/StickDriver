@@ -1,7 +1,8 @@
 # How to develop with an agent
 
-StickDriver was built with a coding agent. The repository carries what an agent
-needs to keep to the project's conventions from its first message.
+StickDriver was built with a coding agent, and the repository is set up so the
+next one stays consistent. A new session, or a different model, picks up the
+project's conventions from its first message instead of guessing them.
 
 ## What the repository carries
 
@@ -13,7 +14,7 @@ needs to keep to the project's conventions from its first message.
 | [Architecture](../explanation/architecture.md) | The layers and the reasons behind them. |
 
 Agents that follow the AGENTS.md convention read that file on their own. Claude
-Code reads it when the repository has no `CLAUDE.md`. It also finds the skill
+Code reads it when the repository has no `CLAUDE.md`, and it finds the skill
 without any setting.
 
 ## Run a session

@@ -1,9 +1,17 @@
 # Architecture
 
-StickDriver runs unrelated tools inside one shared shell. The architecture
-follows one rule:
+StickDriver runs unrelated tools inside one shared shell. A level, a spectrum
+analyser and a game share the same screen, the same two buttons and the same
+battery, yet none of them knows about the others.
+
+The whole design follows one rule:
 
 > **Adding a tool must not require touching a tool that already works.**
+
+Apps register themselves, so the launcher needs no edit. A capability layer owns
+the hardware and its conflicts, so an app asks for what it needs instead of
+driving pins. The maths a screen cannot prove lives in a hardware-free layer
+with host tests.
 
 ## Layers
 
