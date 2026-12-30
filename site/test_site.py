@@ -113,6 +113,8 @@ assert "Use the stick" in home and "Build on the framework" in home, "audience p
 assert "--sd-amber:#FFB300" in home, "the configured project amber is missing"
 assert 'href="../../index.html#flash"' in level, "the site-wide flash link is missing"
 assert 'aria-current="page"' in level and '<div class="shots">' in level
+on_this_page = level.split('<aside class="page-toc"', 1)[1].split("</aside>", 1)[0]
+assert '<a href="#screens">Screens</a>' in on_this_page, "On this page does not link the headings"
 assert f'href="{REPO}/blob/main/src/core/App.h"' in (out / "reference/app.html").read_text(encoding="utf-8")
 for url in re.findall(r"url\(([^)]+)\)", (out / "css/site.css").read_text(encoding="utf-8")):
     assert (out / "css" / url).exists(), f"site.css: no file {url}"
